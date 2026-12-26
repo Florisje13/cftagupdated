@@ -5,7 +5,6 @@ import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
@@ -33,7 +32,6 @@ public class tagAdapter extends RecyclerView.Adapter<tagAdapter.ViewHolder> {
         if (currentItem != null) {
             holder.itemKey.setText(currentItem.tKey);
             holder.itemValue.setText(currentItem.tValue);
-            holder.itemImage.setImageDrawable(currentItem.tImage);
         }
     }
 
@@ -55,12 +53,10 @@ public class tagAdapter extends RecyclerView.Adapter<tagAdapter.ViewHolder> {
     public static class ViewHolder extends RecyclerView.ViewHolder {
         TextView itemKey;
         TextView itemValue;
-        ImageView itemImage;
         ViewHolder(View itemView) {
             super(itemView);
             itemKey = itemView.findViewById(R.id.itemKey);
             itemValue = itemView.findViewById(R.id.itemValue);
-            itemImage = itemView.findViewById(R.id.itemImage);
         }
     }
 }

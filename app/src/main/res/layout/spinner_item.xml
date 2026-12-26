@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TextView
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="wrap_content"
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:textSize="14sp"
-    android:singleLine="true"
-    android:gravity="end|center_vertical"
-    android:paddingStart="4dp"
-    android:paddingEnd="4dp"
-    android:textColor="@color/m3_on_surface" />
+    android:gravity="center_vertical"
+    android:maxLines="1"
+    android:minHeight="48dp"
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp"
+    android:textAppearance="@style/Text.Body" />

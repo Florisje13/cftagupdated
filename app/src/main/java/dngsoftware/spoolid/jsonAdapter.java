@@ -4,7 +4,6 @@ import static dngsoftware.spoolid.Utils.*;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -52,7 +51,6 @@ public class jsonAdapter extends RecyclerView.Adapter<jsonAdapter.ViewHolder> {
 
         if (val.equalsIgnoreCase("true") || val.equalsIgnoreCase("false")) {
             holder.itemValue.setInputType(InputType.TYPE_NULL);
-            holder.itemValue.setBackgroundColor(Color.TRANSPARENT);
             holder.itemValue.setFocusable(false);
             holder.itemValue.setCursorVisible(false);
             String[] options = new String[]{"false", "true"};
@@ -97,13 +95,13 @@ public class jsonAdapter extends RecyclerView.Adapter<jsonAdapter.ViewHolder> {
             if (isTarget && val.equals(currentItem.hintValue) && holder.itemKey.getTag() == null) {
                 holder.itemValue.setText("", false);
                 holder.itemValue.setHint(currentItem.hintValue);
-                holder.itemValue.setHintTextColor(ContextCompat.getColor(context, R.color.text_hint));
-                holder.itemKey.setHintTextColor(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary_error)));
-                holder.itemKey.setDefaultHintTextColor(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary_error)));
+                holder.itemValue.setHintTextColor(ContextCompat.getColor(context, R.color.m3_outline));
+                holder.itemKey.setHintTextColor(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.m3_error)));
+                holder.itemKey.setDefaultHintTextColor(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.m3_error)));
             } else {
                 holder.itemValue.setText(val, false);
                 holder.itemValue.setHint("");
-                ColorStateList blue = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary_brand));
+                ColorStateList blue = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.m3_primary));
                 holder.itemKey.setHintTextColor(blue);
                 holder.itemKey.setDefaultHintTextColor(blue);
             }
@@ -119,11 +117,11 @@ public class jsonAdapter extends RecyclerView.Adapter<jsonAdapter.ViewHolder> {
                     }
 
                     if (input.isEmpty() || (isTarget && input.equals(currentItem.hintValue) && holder.itemKey.getTag() == null)) {
-                        holder.itemKey.setHintTextColor(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary_error)));
-                        holder.itemKey.setDefaultHintTextColor(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary_error)));
+                        holder.itemKey.setHintTextColor(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.m3_error)));
+                        holder.itemKey.setDefaultHintTextColor(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.m3_error)));
                     } else {
-                        holder.itemKey.setHintTextColor(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary_brand)));
-                        holder.itemKey.setDefaultHintTextColor(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary_brand)));
+                        holder.itemKey.setHintTextColor(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.m3_primary)));
+                        holder.itemKey.setDefaultHintTextColor(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.m3_primary)));
                     }
                 }
                 @Override public void afterTextChanged(Editable s) {}
@@ -142,7 +140,7 @@ public class jsonAdapter extends RecyclerView.Adapter<jsonAdapter.ViewHolder> {
                 holder.itemValue.clearFocus();
                 holder.itemKey.requestFocus();
                 holder.itemValue.setHint("");
-                ColorStateList blue = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary_brand));
+                ColorStateList blue = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.m3_primary));
                 holder.itemKey.setHintTextColor(blue);
                 holder.itemKey.setDefaultHintTextColor(blue);
             });
@@ -153,7 +151,7 @@ public class jsonAdapter extends RecyclerView.Adapter<jsonAdapter.ViewHolder> {
                 } else {
                     if (isTarget && currentItem.jValue.toString().isEmpty()) {
                         holder.itemValue.setHint(currentItem.hintValue);
-                        holder.itemValue.setHintTextColor(ContextCompat.getColor(context, R.color.text_hint));
+                        holder.itemValue.setHintTextColor(ContextCompat.getColor(context, R.color.m3_outline));
                     }
                 }
             });

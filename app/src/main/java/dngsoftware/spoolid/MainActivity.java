@@ -1,32 +1,19 @@
 package dngsoftware.spoolid;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-import java.text.DateFormat;
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Date;
-import java.util.Iterator;
-import static android.view.View.TEXT_ALIGNMENT_CENTER;
 import static java.lang.String.format;
 import static dngsoftware.spoolid.Utils.*;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.res.ColorStateList;
-import android.content.res.Configuration;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.drawable.BitmapDrawable;
+import android.graphics.Matrix;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.nfc.NfcAdapter;
 import android.nfc.Tag;
@@ -36,100 +23,100 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputFilter;
-import android.text.InputType;
-import android.text.SpannableString;
+import android.text.TextUtils;
 import android.text.TextWatcher;
-import android.text.style.ForegroundColorSpan;
-import android.util.DisplayMetrics;
 import android.util.Log;
-import android.view.Gravity;
 import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
-import android.view.ViewTreeObserver;
-import android.view.Window;
-import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.SeekBar;
+import android.widget.PopupMenu;
+import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
+import androidx.annotation.StringRes;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.content.res.AppCompatResources;
 import androidx.core.content.ContextCompat;
-import androidx.core.content.res.ResourcesCompat;
-import androidx.core.view.GravityCompat;
 import androidx.documentfile.provider.DocumentFile;
-import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.flexbox.FlexboxLayout;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.chip.Chip;
 import com.google.android.material.datepicker.MaterialDatePicker;
-import com.google.android.material.navigation.NavigationView;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.textfield.TextInputEditText;
+import dngsoftware.spoolid.databinding.ActivityMainBinding;
+import dngsoftware.spoolid.databinding.AddDialogBinding;
+import dngsoftware.spoolid.databinding.ChipBrandBinding;
+import dngsoftware.spoolid.databinding.EditDialogBinding;
+import dngsoftware.spoolid.databinding.FilamentDialogBinding;
+import dngsoftware.spoolid.databinding.ItemLineBinding;
+import dngsoftware.spoolid.databinding.ManageDialogBinding;
+import dngsoftware.spoolid.databinding.ManualDialogBinding;
+import dngsoftware.spoolid.databinding.PickerDialogBinding;
+import dngsoftware.spoolid.databinding.SaveDialogBinding;
+import dngsoftware.spoolid.databinding.SettingsDialogBinding;
+import dngsoftware.spoolid.databinding.SpoolDialogBinding;
+import dngsoftware.spoolid.databinding.SpoolPickerDialogBinding;
+import dngsoftware.spoolid.databinding.TagDialogBinding;
+import dngsoftware.spoolid.databinding.TagSheetBinding;
+import dngsoftware.spoolid.databinding.UpdateDialogBinding;
 import java.io.File;
-import java.nio.ByteBuffer;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.text.DateFormat;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.TimeZone;
+import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import dngsoftware.spoolid.databinding.ActivityMainBinding;
-import dngsoftware.spoolid.databinding.AddDialogBinding;
-import dngsoftware.spoolid.databinding.EditDialogBinding;
-import dngsoftware.spoolid.databinding.ManualDialogBinding;
-import dngsoftware.spoolid.databinding.PickerDialogBinding;
-import dngsoftware.spoolid.databinding.ManageDialogBinding;
-import dngsoftware.spoolid.databinding.SaveDialogBinding;
-import dngsoftware.spoolid.databinding.SettingsDialogBinding;
-import dngsoftware.spoolid.databinding.SpoolDialogBinding;
-import dngsoftware.spoolid.databinding.TagDialogBinding;
-import dngsoftware.spoolid.databinding.SpoolPickerDialogBinding;
-import dngsoftware.spoolid.databinding.UpdateDialogBinding;
-import dngsoftware.spoolid.databinding.WriteTagDialogBinding;
-import dngsoftware.spoolid.databinding.ChooseActionDialogBinding;
+import java.util.function.Consumer;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
-public class MainActivity extends AppCompatActivity implements NfcAdapter.ReaderCallback, NavigationView.OnNavigationItemSelectedListener {
+public class MainActivity extends AppCompatActivity implements NfcAdapter.ReaderCallback {
 
     private static final String TAG = "SpoolID_MainActivity";
+    private static final int ACTION_EXPORT = 1;
+    private static final int ACTION_IMPORT = 2;
+    private static final int PERMISSION_REQUEST_CODE = 2;
+
+    /** What a tag held against the phone is used for right now. */
+    private enum TagJob { NONE, READ, WRITE, ERASE }
+
+    interface FailListener { void onFail(@StringRes int message); }
+
     private MatDB matDb;
     private filamentDB rdb;
     jsonItem[] jsonItems;
-    ArrayAdapter<String> badapter, sadapter, padapter;
-    ArrayAdapter<MaterialItem> madapter;
     List<String> printerDb;
-    ColorMatcher matcher = null;
     int tagWriteCount = 0;
     private NfcAdapter nfcAdapter;
     Tag currentTag = null;
-    int SelectedSize, SelectedBrand;
     String MaterialName, MaterialID, MaterialWeight, MaterialColor, PrinterType, MaterialVendor, SelectedPrinter;
-    Dialog pickerDialog, customDialog, saveDialog, updateDialog, editDialog, addDialog, tagDialog, printerDialog, settingsDialog, spoolDialog, spoolPickerDialog;
-    List<SpoolItem> spoolList = new ArrayList<>();
-    AlertDialog inputDialog;
+    Dialog pickerDialog, customDialog, saveDialog, updateDialog, editDialog, addDialog, tagDialog, printerDialog, settingsDialog, spoolDialog, spoolPickerDialog, filamentDialog;
     tagAdapter tagAdapter;
-    spinnerAdapter manageAdapter;
     RecyclerView tagView;
     private Toast currentToast;
-    tagItem[] tagItems;
     long jsonVersion;
     boolean encrypted = false;
     byte[] encKey;
@@ -137,157 +124,88 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
     private ManualDialogBinding manual;
     private Context context;
     private Activity activity;
-    Bitmap gradientBitmap;
     private ExecutorService executorService;
     private Handler mainHandler;
     private ActivityResultLauncher<Intent> exportDirectoryChooser;
     private ActivityResultLauncher<Intent> importFileChooser;
     private ActivityResultLauncher<String> requestPermissionLauncher;
     private ActivityResultLauncher<Void> cameraLauncher;
-    private static final int ACTION_EXPORT = 1;
-    private static final int ACTION_IMPORT = 2;
     private int pendingAction = -1;
-    NavigationView navigationView;
-    private DrawerLayout drawerLayout;
-    private static final int PERMISSION_REQUEST_CODE = 2;
     private PickerDialogBinding colorDialog;
+    private int pickedColor;
 
+    private BottomSheetDialog tagSheet;
+    private TagSheetBinding sheet;
+    private TagJob job = TagJob.NONE;
+    private boolean tagBusy;
+    private String firstTagId;
+    private String writeNote;
+    private final int[] weightButtons = {R.id.w0, R.id.w1, R.id.w2, R.id.w3, R.id.w4};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
         context = this;
         activity = this;
-        setThemeMode(GetSetting(context, "enabledm", false));
+        setThemeMode(GetSetting(context, "theme", GetSetting(context, "enabledm", false) ? 2 : 0));
+        super.onCreate(savedInstanceState);
 
         main = ActivityMainBinding.inflate(getLayoutInflater());
-        View rv = main.getRoot();
-        setContentView(rv);
-        SetPermissions(context);
+        setContentView(main.getRoot());
+        Ui.edgeToEdge(getWindow(), main.getRoot());
 
         executorService = Executors.newSingleThreadExecutor();
         mainHandler = new Handler(Looper.getMainLooper());
         setupActivityResultLaunchers();
 
-        drawerLayout = findViewById(R.id.drawer_layout);
-        navigationView = findViewById(R.id.nav_view);
-        navigationView.setNavigationItemSelectedListener(this);
-
         PrinterManager manager = new PrinterManager(context);
         printerDb = manager.getList();
-
         PrinterType = GetSetting(context, "printer", "");
-
-        boolean smEnabled = GetSetting(context, "enablesm", false);
-        main.spoolmanSection.setVisibility(smEnabled ? View.VISIBLE : View.GONE);
-        main.writebutton.setVisibility(smEnabled ? View.GONE : View.VISIBLE);
         SaveSetting(context, "sm_spool_id", "");
-        tagWriteCount = 0;
-        if (smEnabled) {
-            executorService.execute(() -> matcher = new ColorMatcher(context));
-            main.btnContinue.setOnClickListener(v -> openChooseAction());
-            loadSpoolsIntoSpinner();
-        }
 
         if (PrinterType.isEmpty()) {
             SaveSetting(context, "newformat", true);
-        } else {
-            if (printerDb.isEmpty() && !GetSetting(context, "newformat", false)) {
-                printerDb.add("K2");
-                printerDb.add("K1");
-                printerDb.add("HI");
-                manager.saveList(printerDb);
-                SaveSetting(context, "newformat", true);
-            }
+        } else if (printerDb.isEmpty() && !GetSetting(context, "newformat", false)) {
+            printerDb.add("K2");
+            printerDb.add("K1");
+            printerDb.add("HI");
+            manager.saveList(printerDb);
+            SaveSetting(context, "newformat", true);
         }
+
+        MaterialColor = GetSetting(context, "last_color", "FA7C0C");
+        MaterialWeight = GetSetting(context, "last_size", materialWeights[0]);
+
+        main.printerButton.setOnClickListener(v -> choosePrinter());
+        main.settingsButton.setOnClickListener(v -> openSettings());
+        main.filamentRow.setOnClickListener(v -> openFilaments());
+        main.colorRow.setOnClickListener(v -> openPicker(Ui.parseColor(MaterialColor, Color.WHITE), this::setFilamentColor));
+        main.spool.setOnClickListener(v -> main.colorRow.performClick());
+        main.weights.addOnButtonCheckedListener((group, id, checked) -> {
+            if (!checked) return;
+            for (int i = 0; i < weightButtons.length; i++) if (weightButtons[i] == id) MaterialWeight = materialWeights[i];
+            SaveSetting(context, "last_size", MaterialWeight);
+            showSpool();
+        });
+        main.readbutton.setOnClickListener(v -> openTagSheet(TagJob.READ));
+        main.writebutton.setOnClickListener(v -> {
+            if (MaterialID == null) {
+                openManage();
+            } else if (GetSetting(context, "enablesm", false)) {
+                openSpoolPicker();
+            } else {
+                startWriting(null);
+            }
+        });
+        main.noticeAction.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NFC_SETTINGS)));
 
         if (printerDb.isEmpty()) {
-            openManage(true);
+            showSelection();
+            openManage();
+        } else {
+            String chosen = printerDb.get(0);
+            for (String p : printerDb) if (p.equalsIgnoreCase(PrinterType)) chosen = p;
+            selectPrinter(chosen);
         }
-
-        padapter = new ArrayAdapter<>(context, R.layout.dropdown_item, printerDb);
-        main.type.setAdapter(padapter);
-        main.type.setOnItemClickListener((parent, view, position, id) -> {
-            SaveSetting(context, "printer", Objects.requireNonNull(padapter.getItem(position)).toLowerCase());
-            SelectedPrinter = Objects.requireNonNull(padapter.getItem(position));
-            PrinterType = SelectedPrinter.toLowerCase();
-            setMatDb(PrinterType);
-        });
-        int typePos = getPositionByValue(padapter, PrinterType);
-        if (padapter.getCount() > 0) {
-            main.type.setText(padapter.getItem(typePos), false);
-            setMatDb(PrinterType);
-        }
-
-        setColorViewColor(Color.argb(255, 0, 0, 255));
-        MaterialColor = "0000FF";
-
-        main.txtcolor.setText(MaterialColor);
-        main.txtcolor.setTextColor(getContrastColor(Color.parseColor("#" + MaterialColor)));
-
-        main.colorRow.setOnClickListener(v -> openPicker());
-        // read button removed — tag read happens in the write flow
-
-        main.addbutton.setOnClickListener(view -> {
-            AlertDialog.Builder builder = new AlertDialog.Builder(context);
-            SpannableString titleText = new SpannableString("Create Filament?");
-            titleText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.primary_brand)), 0, titleText.length(), 0);
-            SpannableString messageText = new SpannableString("Using " + MaterialName + " as a template");
-            messageText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.text_main)), 0, messageText.length(), 0);
-            builder.setTitle(titleText);
-            builder.setMessage(messageText);
-            builder.setPositiveButton("Create", (dialog, which) -> {
-                loadAdd();
-                dialog.dismiss();
-            });
-            builder.setNegativeButton(R.string.cancel, (dialog, which) -> dialog.dismiss());
-            AlertDialog alert = builder.create();
-            alert.show();
-            if (alert.getWindow() != null) {
-                alert.getWindow().setBackgroundDrawableResource(R.color.background_alt);
-                alert.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-                alert.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-            }
-        });
-
-        main.editbutton.setOnClickListener(view -> loadEdit());
-
-        main.deletebutton.setOnClickListener(view -> {
-            AlertDialog.Builder builder = new AlertDialog.Builder(context);
-            SpannableString titleText = new SpannableString("Delete Filament?");
-            titleText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.primary_brand)), 0, titleText.length(), 0);
-            SpannableString messageText = new SpannableString("Brand:  " + GetMaterialBrand(matDb, MaterialID) + "\nType:    " + MaterialName);
-            messageText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.text_main)), 0, messageText.length(), 0);
-            builder.setTitle(titleText);
-            builder.setMessage(messageText);
-            builder.setPositiveButton("Delete", (dialog, which) -> {
-                removeFilament(matDb, MaterialID);
-                setMatDb(PrinterType);
-                dialog.dismiss();
-            });
-            builder.setNegativeButton(R.string.cancel, (dialog, which) -> dialog.dismiss());
-            AlertDialog alert = builder.create();
-            alert.show();
-            if (alert.getWindow() != null) {
-                alert.getWindow().setBackgroundDrawableResource(R.color.background_alt);
-                alert.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-                alert.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-            }
-        });
-
-        main.menubutton.setOnClickListener(view -> drawerLayout.openDrawer(GravityCompat.START));
-
-        sadapter = new ArrayAdapter<>(context, R.layout.dropdown_item, materialWeights);
-        main.spoolsize.setAdapter(sadapter);
-        if (sadapter.getCount() > SelectedSize) {
-            main.spoolsize.setText(sadapter.getItem(SelectedSize), false);
-            MaterialWeight = sadapter.getItem(SelectedSize);
-        }
-        main.spoolsize.setOnItemClickListener((parent, view, position, id) -> {
-            SelectedSize = position;
-            MaterialWeight = sadapter.getItem(position);
-        });
-
     }
 
     @Override
@@ -300,7 +218,9 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                 options.putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 250);
                 nfcAdapter.enableReaderMode(activity, this, NfcAdapter.FLAG_READER_NFC_A, options);
             }
-        }catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
+        showNotice();
     }
 
     @Override
@@ -310,141 +230,108 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             if (nfcAdapter != null) {
                 nfcAdapter.disableReaderMode(this);
             }
-        } catch (Exception ignored) {}
-    }
-
-    @Override
-    public boolean onNavigationItemSelected(@NonNull MenuItem item) {
-        int id = item.getItemId();
-        if (printerDb.isEmpty()) {
-            openManage(true);
-            drawerLayout.closeDrawer(GravityCompat.START);
-            return true;
+        } catch (Exception ignored) {
         }
-        if (id == R.id.nav_upload) {
-            openUpload();
-        } else if (id == R.id.nav_download) {
-            openUpdate();
-        } else if (id == R.id.nav_export) {
-            showExportDialog();
-        } else if (id == R.id.nav_import) {
-            showImportDialog();
-        } else if (id == R.id.nav_manual) {
-            openCustom();
-        } else if (id == R.id.nav_format) {
-            FormatTag();
-        } else if (id == R.id.nav_memory) {
-            loadTagMemory();
-        } else if (id == R.id.nav_manage) {
-            openManage(false);
-        } else if (id == R.id.nav_settings) {
-            openSettings();
-        }
-        drawerLayout.closeDrawer(GravityCompat.START);
-        return true;
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (executorService != null && !executorService.isShutdown()) {
-            executorService.shutdownNow();
-        }
-        if (pickerDialog != null && pickerDialog.isShowing()) {
-            pickerDialog.dismiss();
-        }
-        if (customDialog != null && customDialog.isShowing()) {
-            customDialog.dismiss();
-        }
-        if (saveDialog != null && saveDialog.isShowing()) {
-            saveDialog.dismiss();
-        }
-        if (updateDialog != null && updateDialog.isShowing()) {
-            updateDialog.dismiss();
-        }
-        if (editDialog != null && editDialog.isShowing()) {
-            editDialog.dismiss();
-        }
-        if (addDialog != null && addDialog.isShowing()) {
-            addDialog.dismiss();
-        }
-        if (saveDialog != null && saveDialog.isShowing()) {
-            saveDialog.dismiss();
-        }
-        if (tagDialog != null && tagDialog.isShowing()) {
-            tagDialog.dismiss();
-        }
-        if (printerDialog != null && printerDialog.isShowing()) {
-            printerDialog.dismiss();
-            }
-        if (settingsDialog != null && settingsDialog.isShowing()) {
-            settingsDialog.dismiss();
-        }
-        if (spoolDialog != null && spoolDialog.isShowing()) {
-            spoolDialog.dismiss();
-        }
-        if (nfcAdapter != null && nfcAdapter.isEnabled()) {
-            try {
-                nfcAdapter.disableReaderMode(activity);
-            } catch (Exception ignored) {
-            }
-        }
+        executorService.shutdownNow();
+        Dialog[] open = {tagSheet, pickerDialog, customDialog, saveDialog, updateDialog, editDialog, addDialog, tagDialog,
+                printerDialog, settingsDialog, spoolDialog, spoolPickerDialog, filamentDialog};
+        for (Dialog d : open) if (d != null && d.isShowing()) d.dismiss();
     }
 
-    @Override
-    public void onConfigurationChanged(@NonNull Configuration newConfig) {
-        super.onConfigurationChanged(newConfig);
-        if (pickerDialog != null && pickerDialog.isShowing()) {
-            pickerDialog.dismiss();
-            openPicker();
-        }
-        if (inputDialog != null && inputDialog.isShowing()) {
-            inputDialog.dismiss();
-        }
+    // ---------------------------------------------------------------- main screen
+
+    /** Tells the user what stands in the way of writing tags, before they buy any. */
+    private void showNotice() {
+        int text = 0;
+        boolean off = nfcAdapter != null && !nfcAdapter.isEnabled();
+        if (nfcAdapter == null) text = R.string.nfc_none;
+        else if (GetSetting(context, "mifare_failed", false)) text = R.string.nfc_failed;
+        else if (off) text = R.string.nfc_off;
+        else if (!mifareListed() && !GetSetting(context, "mifare_works", false)) text = R.string.nfc_maybe;
+        main.notice.setVisibility(text == 0 ? View.GONE : View.VISIBLE);
+        main.noticeAction.setVisibility(text == R.string.nfc_off ? View.VISIBLE : View.GONE);
+        if (text != 0) main.noticeText.setText(text);
     }
 
-    @Override
-    public void onTagDiscovered(Tag tag) {
-        try {
-            currentTag = tag;
-            mainHandler.post(() -> {
-                if (currentTag.getId().length > 4) {
-                    showToast(R.string.tag_not_compatible, Toast.LENGTH_SHORT);
-                    main.tagid.setTextColor(ContextCompat.getColor(context,R.color.primary_error));
-                    main.tagid.setText(R.string.error);
-                    return;
-                }
-                main.tagid.setTextColor(ContextCompat.getColor(context,R.color.text_main));
-                main.tagid.setText(bytesToHex(currentTag.getId()));
-                encKey = createKey(currentTag.getId());
-                CheckTag();
-                if (encrypted) {
-                    main.tagid.setText(format("\uD83D\uDD10 %s", bytesToHex(currentTag.getId())));
-                }
-                if (GetSetting(context, "autoread", false)) {
-                    ReadSpoolData();
-                }
+    /** Phones whose NFC chip handles MIFARE Classic report this feature. */
+    private boolean mifareListed() {
+        return getPackageManager().hasSystemFeature("com.nxp.mifare");
+    }
+
+    private void showSelection() {
+        main.printerButton.setText(SelectedPrinter == null ? getString(R.string.choose_printer) : SelectedPrinter);
+        main.filamentValue.setText(MaterialName == null ? getString(R.string.none_yet) : MaterialName);
+        int color = Ui.parseColor(MaterialColor, Color.GRAY);
+        main.swatch.setBackground(Ui.swatch(context, color, 14));
+        main.colorValue.setText(Ui.colorName(color));
+        for (int i = 0; i < materialWeights.length; i++) {
+            if (materialWeights[i].equals(MaterialWeight)) main.weights.check(weightButtons[i]);
+        }
+        showSpool();
+        showRecent();
+    }
+
+    private void showSpool() {
+        main.spool.setFilament(Ui.parseColor(MaterialColor, Color.GRAY), GetMaterialIntWeight(MaterialWeight));
+        main.spool.setContentDescription(describe(MaterialName, MaterialColor, MaterialWeight));
+    }
+
+    private String describe(String name, String color, String size) {
+        return name + ", " + Ui.colorName(Ui.parseColor(color, Color.GRAY)).toLowerCase(Locale.ROOT) + ", " + Ui.size(size);
+    }
+
+    private void showRecent() {
+        List<RecentSpools.Entry> entries = RecentSpools.list(context, PrinterType);
+        main.recentHeading.setVisibility(entries.isEmpty() ? View.GONE : View.VISIBLE);
+        main.recent.removeAllViews();
+        for (RecentSpools.Entry e : entries) {
+            ItemLineBinding line = ItemLineBinding.inflate(getLayoutInflater(), main.recent, true);
+            int color = Ui.parseColor(e.color, Color.GRAY);
+            line.dot.setBackground(Ui.swatch(context, color, 14));
+            line.title.setText(e.name);
+            line.sub.setText(getString(R.string.color_and_size, Ui.colorName(color), Ui.size(e.size)));
+            line.getRoot().setOnClickListener(v -> {
+                MaterialID = e.materialId;
+                MaterialWeight = e.size;
+                setFilamentColor(e.color);
+                loadFilament();
             });
-        } catch (Exception ignored) {
         }
     }
 
-    void CheckTag() {
-        if (currentTag != null) {
-            MifareClassic mfc = MifareClassic.get(currentTag);
-            if (mfc != null && mfc.getType() == MifareClassic.TYPE_CLASSIC) {
-                try {
-                    mfc.connect();
-                    encrypted = mfc.authenticateSectorWithKeyA(1, encKey);
-                    mfc.close();
-                } catch (Exception ignored) {
-                    showToast(R.string.error_reading_tag, Toast.LENGTH_SHORT);
-                    encrypted = false;
-                }
-            } else {
-                showToast(R.string.invalid_tag_type, Toast.LENGTH_SHORT);
-            }
+    private void setFilamentColor(String hex) {
+        MaterialColor = hex;
+        SaveSetting(context, "last_color", hex);
+        showSelection();
+    }
+
+    private void choosePrinter() {
+        if (printerDb.isEmpty()) {
+            openManage();
+            return;
         }
+        PopupMenu menu = new PopupMenu(context, main.printerButton);
+        for (String p : printerDb) menu.getMenu().add(p);
+        MenuItem manage = menu.getMenu().add(R.string.add_or_remove);
+        menu.setOnMenuItemClickListener(item -> {
+            if (item == manage) openManage();
+            else selectPrinter(String.valueOf(item.getTitle()));
+            return true;
+        });
+        menu.show();
+    }
+
+    private void selectPrinter(String name) {
+        SelectedPrinter = name;
+        PrinterType = name.toLowerCase();
+        SaveSetting(context, "printer", PrinterType);
+        MaterialID = GetSetting(context, "last_material_" + PrinterType, "");
+        setMatDb(PrinterType);
     }
 
     void setMatDb(String pType) {
@@ -454,374 +341,606 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             }
             rdb = filamentDB.getInstance(context, pType);
             matDb = rdb.matDB();
-            Runnable setup = () -> {
-                try {
-                    main.writebutton.setOnClickListener(view -> WriteSpoolData(MaterialID, MaterialColor, GetMaterialLength(MaterialWeight)));
-                    String[] brands = getMaterialBrands(matDb);
-                    badapter = new ArrayAdapter<>(context, R.layout.dropdown_item, brands);
-                    main.brand.setAdapter(badapter);
-                    String initialBrand = (badapter.getCount() > 0) ? badapter.getItem(Math.min(SelectedBrand, badapter.getCount() - 1)) : null;
-                    if (initialBrand != null) {
-                        main.brand.setText(initialBrand, false);
-                        MaterialVendor = initialBrand;
-                    }
-                    main.brand.setOnItemClickListener((parent, view, position, id) -> {
-                        SelectedBrand = position;
-                        MaterialVendor = Objects.requireNonNull(badapter.getItem(position)).toString();
-                        setMaterial(badapter.getItem(position));
-                    });
-                    // Defer material population to next frame so brand adapter settles first
-                    String brandForMaterial = initialBrand;
-                    mainHandler.post(() -> {
-                        if (brandForMaterial != null) setMaterial(brandForMaterial);
-                    });
-                } catch (Exception ignored) {
-                }
-            };
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                setup.run();
-            } else {
-                mainHandler.post(setup);
+        } catch (Exception e) {
+            Log.e(TAG, "Could not open the filament list", e);
+        }
+        loadFilament();
+    }
+
+    /** Looks up MaterialID in the current list, or falls back to a sensible first choice. */
+    private void loadFilament() {
+        Filament f = MaterialID == null ? null : matDb.getFilamentById(MaterialID);
+        if (f == null) f = matDb.getFilamentByName("Generic PLA");
+        if (f == null) {
+            List<Filament> all = matDb.getAllItems();
+            if (!all.isEmpty()) f = all.get(0);
+        }
+        MaterialID = f == null ? null : f.filamentID;
+        MaterialName = f == null ? null : f.filamentName;
+        MaterialVendor = f == null ? null : f.filamentVendor;
+        if (f != null) SaveSetting(context, "last_material_" + PrinterType, MaterialID);
+        showSelection();
+    }
+
+    // ---------------------------------------------------------------- filament list
+
+    private void openFilaments() {
+        if (MaterialID == null) {
+            openManage();
+            return;
+        }
+        filamentDialog = new Dialog(context, R.style.Theme_SpoolID);
+        FilamentDialogBinding fdl = FilamentDialogBinding.inflate(getLayoutInflater());
+        Ui.fullScreen(filamentDialog, fdl.getRoot(), getString(R.string.choose_filament));
+        List<Filament> all = matDb.getAllItems();
+        LineAdapter<Filament> adapter = new LineAdapter<>((line, f) -> {
+            line.title.setText(f.filamentName);
+            line.sub.setText(f.filamentVendor);
+            line.check.setVisibility(f.filamentID.equals(MaterialID) ? View.VISIBLE : View.GONE);
+            line.more.setVisibility(View.VISIBLE);
+            line.more.setOnClickListener(v -> filamentMenu(v, f));
+            line.getRoot().setOnClickListener(v -> {
+                MaterialID = f.filamentID;
+                loadFilament();
+                filamentDialog.dismiss();
+            });
+        });
+        fdl.list.setLayoutManager(new LinearLayoutManager(context));
+        fdl.list.setAdapter(adapter);
+
+        String[] brand = {null};
+        Runnable refresh = () -> {
+            String query = fdl.search.getText().toString().trim().toLowerCase();
+            List<Filament> found = new ArrayList<>();
+            for (Filament f : all) {
+                boolean brandFits = brand[0] == null || brand[0].equals(f.filamentVendor);
+                if (brandFits && (f.filamentVendor + " " + f.filamentName).toLowerCase().contains(query)) found.add(f);
             }
-        } catch (Exception ignored) {
+            adapter.show(found);
+            fdl.empty.setVisibility(found.isEmpty() ? View.VISIBLE : View.GONE);
+        };
+        TreeSet<String> brands = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (Filament f : all) brands.add(f.filamentVendor);
+        List<String> chips = new ArrayList<>(brands);
+        chips.add(0, null);
+        for (String name : chips) {
+            Chip chip = ChipBrandBinding.inflate(getLayoutInflater(), fdl.brands, false).getRoot();
+            chip.setId(View.generateViewId());
+            chip.setText(name == null ? getString(R.string.all) : name);
+            fdl.brands.addView(chip);
+            chip.setOnCheckedChangeListener((v, checked) -> {
+                if (!checked) return;
+                brand[0] = name;
+                refresh.run();
+            });
+            if (name == null) chip.setChecked(true);
+        }
+        fdl.search.addTextChangedListener(new AfterText(t -> refresh.run()));
+        refresh.run();
+        filamentDialog.show();
+    }
+
+    private void filamentMenu(View anchor, Filament f) {
+        PopupMenu menu = new PopupMenu(context, anchor);
+        MenuItem edit = menu.getMenu().add(R.string.edit_filament);
+        MenuItem copy = menu.getMenu().add(R.string.copy_filament);
+        menu.getMenu().add(R.string.delete_filament);
+        menu.setOnMenuItemClickListener(item -> {
+            if (item == edit) loadEdit(f.filamentID, f.filamentName);
+            else if (item == copy) loadAdd(f.filamentID);
+            else Ui.confirm(context, getString(R.string.delete_filament_q, f.filamentName),
+                        getString(R.string.delete_filament_msg), R.string.delete_filament, () -> {
+                    removeFilament(matDb, f.filamentID);
+                    loadFilament();
+                    filamentDialog.dismiss();
+                    openFilaments();
+                });
+            return true;
+        });
+        menu.show();
+    }
+
+    // ---------------------------------------------------------------- colour
+
+    interface ColorListener { void onColor(String hex); }
+
+    private void openPicker(int start, ColorListener onPicked) {
+        pickerDialog = new Dialog(context, R.style.Theme_SpoolID);
+        PickerDialogBinding dl = PickerDialogBinding.inflate(getLayoutInflater());
+        colorDialog = dl;
+        Ui.fullScreen(pickerDialog, dl.getRoot(), getString(R.string.pick_color));
+
+        int size = Ui.dp(context, 48), gap = Ui.dp(context, 4);
+        for (int color : presetColors()) {
+            View dot = new View(context);
+            FlexboxLayout.LayoutParams params = new FlexboxLayout.LayoutParams(size, size);
+            params.setMargins(gap, gap, gap, gap);
+            dot.setLayoutParams(params);
+            dot.setBackground(Ui.swatch(context, color, 24));
+            dot.setContentDescription(Ui.colorName(color));
+            dot.setOnClickListener(v -> pickColor(color, null));
+            dl.presets.addView(dot);
+        }
+        dl.field.setListener(color -> pickColor(color, dl.field));
+        dl.hex.setFilters(new InputFilter[]{new Utils.HexInputFilter(), new InputFilter.LengthFilter(6), new InputFilter.AllCaps()});
+        dl.hex.addTextChangedListener(new AfterText(text -> {
+            boolean whole = isValidHexCode(text);
+            dl.btncls.setEnabled(whole);
+            if (whole && dl.hex.hasFocus()) pickColor(Color.parseColor("#" + text), dl.hex);
+        }));
+        dl.takePhoto.setOnClickListener(v -> checkPermissionsAndCapture());
+        dl.btncls.setOnClickListener(v -> {
+            onPicked.onColor(format("%06X", 0xFFFFFF & pickedColor));
+            pickerDialog.dismiss();
+        });
+        pickColor(start, null);
+        pickerDialog.show();
+    }
+
+    /** Shows the colour everywhere except in the control it came from. */
+    private void pickColor(int color, View source) {
+        pickedColor = 0xFF000000 | color;
+        colorDialog.preview.setBackground(Ui.swatch(context, pickedColor, 14));
+        colorDialog.colorName.setText(Ui.colorName(pickedColor));
+        if (source != colorDialog.field) colorDialog.field.setColor(pickedColor);
+        if (source != colorDialog.hex) {
+            colorDialog.hex.clearFocus();
+            colorDialog.hex.setText(format("%06X", 0xFFFFFF & pickedColor));
         }
     }
 
-    void setMaterial(String brand) {
-        madapter = new ArrayAdapter<>(context, R.layout.dropdown_item, getMaterials(matDb, brand));
-        main.material.setAdapter(madapter);
-        int pos = getMaterialPos(madapter, MaterialID);
-        if (madapter.getCount() > 0) {
-            MaterialItem initial = madapter.getItem(pos);
-            if (initial != null) {
-                MaterialName = initial.getMaterialName();
-                MaterialID = initial.getMaterialID();
-            }
-            main.material.setText(madapter.getItem(pos).toString(), false);
-        }
-        main.material.setOnItemClickListener((parent, view, position, id) -> {
-            try {
-                MaterialItem selectedItem = madapter.getItem(position);
-                MaterialName = selectedItem.getMaterialName();
-                MaterialID = selectedItem.getMaterialID();
-            } catch (Exception ignored) {}
+    @SuppressLint("ClickableViewAccessibility")
+    private void showPhoto(Bitmap photo) {
+        colorDialog.photo.setImageBitmap(photo);
+        colorDialog.photo.setVisibility(View.VISIBLE);
+        colorDialog.photoHint.setVisibility(View.VISIBLE);
+        colorDialog.photo.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) v.getParent().requestDisallowInterceptTouchEvent(true);
+            float[] at = {event.getX(), event.getY()};
+            Matrix inverse = new Matrix();
+            if (!colorDialog.photo.getImageMatrix().invert(inverse)) return true;
+            inverse.mapPoints(at);
+            Drawable d = colorDialog.photo.getDrawable();
+            int x = (int) (at[0] * photo.getWidth() / d.getIntrinsicWidth());
+            int y = (int) (at[1] * photo.getHeight() / d.getIntrinsicHeight());
+            if (x >= 0 && y >= 0 && x < photo.getWidth() && y < photo.getHeight()) pickColor(photo.getPixel(x, y), null);
+            return true;
         });
     }
 
+    private void checkPermissionsAndCapture() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, PERMISSION_REQUEST_CODE);
+        } else {
+            takePicture();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == PERMISSION_REQUEST_CODE) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                takePicture();
+            } else {
+                showToast(R.string.camera_permission_is_required_to_take_photos, Toast.LENGTH_SHORT);
+            }
+        }
+    }
+
+    private void takePicture() {
+        if (cameraLauncher != null) {
+            cameraLauncher.launch(null);
+        }
+    }
+
+    // ---------------------------------------------------------------- tags
+
+    @Override
+    public void onTagDiscovered(Tag tag) {
+        mainHandler.post(() -> handleTag(tag));
+    }
+
+    private void handleTag(Tag tag) {
+        if (tagBusy || isDestroyed()) return;
+        currentTag = tag;
+        int problem = TagCheck.problem(tag);
+        if (problem == R.string.err_phone || problem == 0) {
+            SaveSetting(context, "mifare_works", problem == 0);
+            SaveSetting(context, "mifare_failed", problem != 0);
+            showNotice();
+        }
+        if (job == TagJob.NONE) {
+            encKey = problem == 0 ? createKey(tag.getId()) : null;
+            boolean otherScreen = customDialog != null && customDialog.isShowing() || tagDialog != null && tagDialog.isShowing();
+            if (otherScreen) {
+                // Those screens have their own buttons and only need the tag to be ready.
+                if (problem != 0) showToast(problem, Toast.LENGTH_LONG);
+                else executorService.execute(this::unlockTag);
+                return;
+            }
+            if (!GetSetting(context, "autoread", true) || settingsDialog != null && settingsDialog.isShowing()) return;
+            openTagSheet(TagJob.READ);
+        }
+        if (problem != 0) {
+            sheetFailed(problem);
+            return;
+        }
+        String id = bytesToHex(tag.getId());
+        if (job == TagJob.WRITE && id.equals(firstTagId)) {
+            sheet.message.setText(R.string.same_tag);
+            return;
+        }
+        encKey = createKey(tag.getId());
+        sheetBusy();
+        TagJob now = job;
+        executorService.execute(() -> {
+            if (!unlockTag()) {
+                mainHandler.post(() -> sheetFailed(R.string.err_lost));
+                return;
+            }
+            if (now == TagJob.READ) {
+                readForSheet();
+            } else if (now == TagJob.ERASE) {
+                FormatTag(() -> sheetDone(R.string.tag_erased, R.string.tag_erased_msg), this::sheetFailed);
+            } else {
+                mainHandler.post(() -> writeForSheet(id));
+            }
+        });
+    }
+
+    /** Finds out which key opens the tag. Returns false when the tag is gone. */
+    private boolean unlockTag() {
+        try (MifareClassic mfc = MifareClassic.get(currentTag)) {
+            mfc.connect();
+            encrypted = false;
+            for (int i = 0; i < 2 && !encrypted; i++) {
+                if (openSector(mfc, 1, encKey, 1)) encrypted = true;
+                else if (openSector(mfc, 1, MifareClassic.KEY_DEFAULT, 1)) break;
+            }
+            return mfc.isConnected();
+        } catch (Exception e) {
+            encrypted = false;
+            return false;
+        }
+    }
+
+    /** Phones can refuse everything after one failed attempt, so start a fresh connection each time. */
+    private static boolean openSector(MifareClassic mfc, int sector, byte[] key, int tries) throws IOException {
+        for (int i = 0; i < tries; i++) {
+            try {
+                if (mfc.authenticateSectorWithKeyA(sector, key)) return true;
+            } catch (IOException e) {
+                Log.d(TAG, "Sector " + sector + " did not answer", e);
+            }
+            mfc.close();
+            mfc.connect();
+        }
+        return false;
+    }
+
+    private void openTagSheet(TagJob what) {
+        if (nfcAdapter == null || !nfcAdapter.isEnabled()) {
+            new MaterialAlertDialogBuilder(context)
+                    .setMessage(nfcAdapter == null ? R.string.nfc_none : R.string.nfc_off)
+                    .setPositiveButton(R.string.close, null)
+                    .show();
+            return;
+        }
+        job = what;
+        tagBusy = false;
+        firstTagId = null;
+        tagSheet = new BottomSheetDialog(context);
+        sheet = TagSheetBinding.inflate(getLayoutInflater());
+        tagSheet.setContentView(sheet.getRoot());
+        tagSheet.getBehavior().setSkipCollapsed(true);
+        tagSheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        tagSheet.setCanceledOnTouchOutside(false);
+        tagSheet.setOnDismissListener(d -> {
+            job = TagJob.NONE;
+            showSelection();
+        });
+        sheet.secondary.setOnClickListener(v -> tagSheet.dismiss());
+        sheetWaiting();
+        tagSheet.show();
+    }
+
+    private void startWriting(String note) {
+        writeNote = note;
+        openTagSheet(TagJob.WRITE);
+        useTagAlreadyThere();
+    }
+
+    /** The phone only announces a tag once, so one that is already lying there needs a nudge. */
+    private void useTagAlreadyThere() {
+        Tag tag = currentTag;
+        if (tag == null || job == TagJob.NONE) return;
+        executorService.execute(() -> {
+            try (MifareClassic mfc = MifareClassic.get(tag)) {
+                mfc.connect();
+            } catch (Exception gone) {
+                return;
+            }
+            mainHandler.post(() -> { if (job != TagJob.NONE) handleTag(tag); });
+        });
+    }
+
+    private void sheetWaiting() {
+        tagBusy = false;
+        sheet.busy.setVisibility(View.INVISIBLE);
+        sheet.steps.setVisibility(job == TagJob.WRITE ? View.VISIBLE : View.GONE);
+        if (job == TagJob.WRITE) {
+            sheet.title.setText(firstTagId == null ? R.string.hold_tag_1 : R.string.hold_tag_2);
+            String what = describe(MaterialName, MaterialColor, MaterialWeight) + (writeNote == null ? "" : ". " + writeNote);
+            if (firstTagId == null) sheet.message.setText(getString(R.string.about_to_write, what));
+            else sheet.message.setText(R.string.tag_1_ok);
+        } else if (job == TagJob.ERASE) {
+            sheet.title.setText(R.string.hold_erase);
+            sheet.message.setText(R.string.hold_erase_msg);
+        } else {
+            sheet.title.setText(R.string.hold_read);
+            sheet.message.setText(R.string.hold_read_msg);
+        }
+        step(sheet.step1, firstTagId != null);
+        step(sheet.step2, false);
+    }
+
+    private void step(TextView view, boolean done) {
+        view.setCompoundDrawablesRelativeWithIntrinsicBounds(done ? R.drawable.ic_check : 0, 0, 0, 0);
+        view.setTextColor(ContextCompat.getColor(context, done ? R.color.m3_on_surface : R.color.m3_on_surface_variant));
+    }
+
+    private void sheetBusy() {
+        tagBusy = true;
+        sheet.busy.setVisibility(View.VISIBLE);
+        sheet.title.setText(job == TagJob.READ ? R.string.reading : job == TagJob.ERASE ? R.string.erasing : R.string.writing);
+        sheet.message.setText(R.string.keep_still);
+    }
+
+    private void sheetFailed(@StringRes int message) {
+        tagBusy = false;
+        sheet.busy.setVisibility(View.INVISIBLE);
+        sheet.title.setText(message == R.string.err_unknown_msg ? R.string.err_unknown : R.string.that_failed);
+        sheet.message.setText(message);
+    }
+
+    private void sheetDone(@StringRes int title, @StringRes int message) {
+        tagBusy = false;
+        job = TagJob.NONE;
+        currentTag = null;
+        sheet.busy.setVisibility(View.INVISIBLE);
+        sheet.title.setText(title);
+        sheet.message.setText(message);
+        sheet.secondary.setVisibility(View.GONE);
+        sheet.primary.setVisibility(View.VISIBLE);
+        ((LinearLayout.LayoutParams) sheet.primary.getLayoutParams()).setMarginStart(0);
+        sheet.primary.setOnClickListener(v -> tagSheet.dismiss());
+    }
+
+    private void writeForSheet(String tagId) {
+        tagWriteCount = firstTagId == null ? 0 : 1;
+        WriteSpoolData(MaterialID, MaterialColor, GetMaterialLength(MaterialWeight), () -> {
+            if (firstTagId != null) {
+                step(sheet.step2, true);
+                showWrittenSpool();
+                sheetDone(R.string.both_written, R.string.stick_them);
+                return;
+            }
+            firstTagId = tagId;
+            RecentSpools.Entry e = new RecentSpools.Entry();
+            e.materialId = MaterialID;
+            e.name = MaterialName;
+            e.color = MaterialColor;
+            e.size = MaterialWeight;
+            e.printer = PrinterType;
+            RecentSpools.add(context, e);
+            sheetWaiting();
+            sheet.secondary.setText(R.string.only_one_tag);
+        }, this::sheetFailed);
+    }
+
+    private void showWrittenSpool() {
+        sheet.picture.setVisibility(View.GONE);
+        sheet.spool.setVisibility(View.VISIBLE);
+        sheet.spool.setFilament(Ui.parseColor(MaterialColor, Color.GRAY), GetMaterialIntWeight(MaterialWeight));
+    }
+
+    private void readForSheet() {
+        String data;
+        try {
+            data = readTagData();
+        } catch (Exception e) {
+            mainHandler.post(() -> sheetFailed(R.string.err_lost));
+            return;
+        }
+        if (data == null) {
+            mainHandler.post(() -> sheetFailed(R.string.err_locked));
+            return;
+        }
+        if (TagInfo.isBlank(data)) {
+            mainHandler.post(() -> sheetDone(R.string.err_blank, R.string.err_blank_msg));
+            return;
+        }
+        TagInfo info = TagInfo.parse(data);
+        if (info == null) {
+            mainHandler.post(() -> sheetFailed(R.string.err_unknown_msg));
+            return;
+        }
+        String known = null;
+        for (String p : printerDb) if (p.equalsIgnoreCase(info.printer)) known = p;
+        String printer = known == null ? SelectedPrinter : known;
+        if (printer != null) {
+            filamentDB other = filamentDB.open(context, printer.toLowerCase());
+            try {
+                Filament f = other.matDB().getFilamentById(info.materialId);
+                if (f != null) info.name = f.filamentName;
+            } finally {
+                other.close();
+            }
+        }
+        mainHandler.post(() -> showTagInfo(info, printer));
+    }
+
+    private void showTagInfo(TagInfo info, String printer) {
+        String name = info.name == null ? getString(R.string.unknown_filament, info.materialId) : info.name;
+        sheetDone(R.string.on_this_tag, R.string.on_this_tag);
+        String what = describe(name, info.color, info.size);
+        sheet.message.setText(info.printer.isEmpty() ? what : getString(R.string.for_printer, what, printerLabel(info.printer)));
+        sheet.picture.setVisibility(View.GONE);
+        sheet.spool.setVisibility(View.VISIBLE);
+        sheet.spool.setFilament(Ui.parseColor(info.color, Color.GRAY), GetMaterialIntWeight(info.size));
+        if (info.name == null) return;
+        sheet.secondary.setVisibility(View.VISIBLE);
+        sheet.secondary.setText(R.string.close);
+        ((LinearLayout.LayoutParams) sheet.primary.getLayoutParams()).setMarginStart(Ui.dp(context, 12));
+        sheet.primary.setText(R.string.use_these);
+        sheet.primary.setOnClickListener(v -> {
+            if (!printer.equals(SelectedPrinter)) selectPrinter(printer);
+            MaterialID = info.materialId;
+            MaterialWeight = info.size;
+            SaveSetting(context, "last_size", info.size);
+            setFilamentColor(info.color);
+            loadFilament();
+            tagSheet.dismiss();
+        });
+    }
+
+    /** Tags store the printer in lower case. */
+    private String printerLabel(String stored) {
+        for (String p : printerDb) if (p.equalsIgnoreCase(stored)) return p;
+        return stored;
+    }
+
+    /** Returns the 96 characters on the tag, or null when the key doesn't fit. */
+    private String readTagData() throws IOException {
+        try (MifareClassic mfc = MifareClassic.get(currentTag)) {
+            mfc.connect();
+            byte[] s1Data = new byte[48];
+            byte[] s2Data = new byte[48];
+            if (!openSector(mfc, 1, encrypted ? encKey : MifareClassic.KEY_DEFAULT, 3)) return null;
+            for (int i = 0; i < 3; i++) System.arraycopy(mfc.readBlock(4 + i), 0, s1Data, i * 16, 16);
+            if (openSector(mfc, 2, MifareClassic.KEY_DEFAULT, 3)) {
+                for (int i = 0; i < 3; i++) System.arraycopy(mfc.readBlock(8 + i), 0, s2Data, i * 16, 16);
+            }
+            byte[] first = encrypted ? cipherData(2, s1Data) : s1Data;
+            return new String(first, StandardCharsets.UTF_8) + new String(s2Data, StandardCharsets.UTF_8);
+        }
+    }
 
     String ReadTag() {
         if (currentTag == null) return null;
-        MifareClassic mfc = MifareClassic.get(currentTag);
-        if (mfc != null && mfc.getType() == MifareClassic.TYPE_CLASSIC) {
-            try {
-                mfc.connect();
-                byte[] s1Data = new byte[48];
-                byte[] s2Data = new byte[48];
-                byte[] keyS1 = encrypted ? encKey : MifareClassic.KEY_DEFAULT;
-                if (mfc.authenticateSectorWithKeyA(1, keyS1)) {
-                    ByteBuffer buff1 = ByteBuffer.wrap(s1Data);
-                    buff1.put(mfc.readBlock(4));
-                    buff1.put(mfc.readBlock(5));
-                    buff1.put(mfc.readBlock(6));
-                } else {
-                    showToast(R.string.authentication_failed, Toast.LENGTH_SHORT);
-                    mfc.close();
-                    return null;
-                }
-                if (mfc.authenticateSectorWithKeyA(2, MifareClassic.KEY_DEFAULT)) {
-                    ByteBuffer buff2 = ByteBuffer.wrap(s2Data);
-                    buff2.put(mfc.readBlock(8));
-                    buff2.put(mfc.readBlock(9));
-                    buff2.put(mfc.readBlock(10));
-                }
-                mfc.close();
-                String part1;
-                if (encrypted) {
-                    byte[] decryptedS1 = cipherData(2, s1Data);
-                    part1 = new String(decryptedS1, StandardCharsets.UTF_8);
-                } else {
-                    part1 = new String(s1Data, StandardCharsets.UTF_8);
-                }
-                String part2 = new String(s2Data, StandardCharsets.UTF_8);
-                return (part1 + part2);
-            } catch (Exception e) {
-                showToast(R.string.error_reading_tag, Toast.LENGTH_SHORT);
-            } finally {
-                try {
-                    mfc.close();
-                } catch (Exception ignored) {
-                }
-            }
+        try {
+            String data = readTagData();
+            if (data == null) showToast(R.string.authentication_failed, Toast.LENGTH_SHORT);
+            return data;
+        } catch (Exception e) {
+            return null;
         }
-        return null;
     }
 
-    void WriteTag(String tagData) { WriteTag(tagData, null); }
-
-    void WriteTag(String tagData, Runnable onSuccess) {
-        if (currentTag == null) {
-            showToast(R.string.no_tag_found, Toast.LENGTH_SHORT);
+    void WriteTag(String tagData, Runnable onSuccess, FailListener onFail) {
+        if (currentTag == null || encKey == null) {
+            onFail.onFail(R.string.no_tag_found);
             return;
         }
-        if (currentTag != null) {
-            executorService.execute(() -> {
-                MifareClassic mfc = MifareClassic.get(currentTag);
-                if (mfc != null && mfc.getType() == MifareClassic.TYPE_CLASSIC) {
-                    try {
-                        mfc.connect();
-                        String paddedData = String.format("%-96s", tagData);
-                        byte[] fullDataBytes = paddedData.getBytes(StandardCharsets.UTF_8);
-                        byte[] keyS1 = encrypted ? encKey : MifareClassic.KEY_DEFAULT;
-                        if (mfc.authenticateSectorWithKeyA(1, keyS1)) {
-                            byte[] s1Raw = Arrays.copyOfRange(fullDataBytes, 0, 48);
-                            byte[] s1ToDisk = cipherData(1, s1Raw);
-                            for (int i = 0; i < 48; i += 16) {
-                                mfc.writeBlock(4 + (i / 16), Arrays.copyOfRange(s1ToDisk, i, i + 16));
-                            }
-                            if (!encrypted) {
-                                byte[] trailer = mfc.readBlock(7);
-                                System.arraycopy(encKey, 0, trailer, 0, 6);
-                                System.arraycopy(encKey, 0, trailer, 10, 6);
-                                mfc.writeBlock(7, trailer);
-                            }
-                        } else {
-                            showToast(R.string.authentication_failed, Toast.LENGTH_SHORT);
-                            return;
-                        }
-                        if (mfc.authenticateSectorWithKeyA(2, MifareClassic.KEY_DEFAULT)) {
-                            byte[] s2ToDisk = Arrays.copyOfRange(fullDataBytes, 48, 96); // Plain text
-                            for (int i = 0; i < 48; i += 16) {
-                                mfc.writeBlock(8 + (i / 16), Arrays.copyOfRange(s2ToDisk, i, i + 16));
-                            }
-                        }
-                        if (!encrypted) {
-                            encrypted = true;
-                            mainHandler.post(() -> main.tagid.setText(String.format("\uD83D\uDD10 %s", bytesToHex(currentTag.getId()))));
-                        }
-                        playBeep();
-                        if (onSuccess == null) showToast(R.string.data_written_to_tag, Toast.LENGTH_SHORT);
-                        String writtenUid = bytesToHex(currentTag.getId());
-                        mainHandler.post(() -> {
-                            if (GetSetting(context, "enablesm", false)) {
-                                tagWriteCount = Math.min(tagWriteCount + 1, 2);
-                                writeRfidTagIdToSpoolman(writtenUid, tagWriteCount);
-                            }
-                            if (onSuccess != null) onSuccess.run();
-                        });
-
-                    } catch (Exception e) {
-                        showToast(R.string.error_writing_to_tag, Toast.LENGTH_SHORT);
-                    } finally {
-                        try {
-                            mfc.close();
-                        } catch (Exception ignored) {
-                        }
-                    }
-                }
-            });
-        }
-    }
-
-    void setColorViewColor(int color) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setShape(GradientDrawable.RECTANGLE);
-        gd.setCornerRadius(4 * getResources().getDisplayMetrics().density);
-        gd.setColor(color);
-        main.colorview.setBackground(gd);
-    }
-
-    void writeRfidTagIdToSpoolman(String tagUid, int writeIndex) {
-        String spoolIdRaw = GetSetting(context, "sm_spool_id", "").trim();
-        if (spoolIdRaw.isEmpty()) return;
-        int spoolId;
-        try { spoolId = Integer.parseInt(spoolIdRaw); } catch (Exception e) { return; }
-        if (spoolId <= 0) return;
-        String smHost = GetSetting(context, "smhost", "");
-        if (smHost.isEmpty()) return;
-        int smPort = GetSetting(context, "smport", 7912);
-        String fieldKey = writeIndex == 1 ? "rfid_tag_id_1" : "rfid_tag_id_2";
-        String cleanUid = tagUid.toUpperCase().replace(" ", "");
         executorService.execute(() -> {
-            try {
-                String baseUrl = "http://" + smHost + ":" + smPort + "/api/v1";
-                JSONObject extra = new JSONObject();
-                extra.put(fieldKey, JSONObject.quote(cleanUid));
-                JSONObject patch = new JSONObject();
-                patch.put("extra", extra);
-                performSmRequest(context, baseUrl + "/spool/" + spoolId, "PATCH", patch.toString());
-            } catch (Exception ignored) {
-            }
-        });
-    }
-
-    void FormatTag() {
-        if (currentTag != null) {
-            AlertDialog.Builder builder = new AlertDialog.Builder(context);
-            SpannableString titleText = new SpannableString(getString(R.string.format_tag_q));
-            titleText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.primary_brand)), 0, titleText.length(), 0);
-            SpannableString messageText = new SpannableString(getString(R.string.erase_message));
-            messageText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.text_main)), 0, messageText.length(), 0);
-            builder.setTitle(titleText);
-            builder.setMessage(messageText);
-            builder.setPositiveButton(R.string.format, (dialog, which) -> {
-                executorService.execute(() -> {
-                    MifareClassic mfc = MifareClassic.get(currentTag);
-                    if (mfc != null && mfc.getType() == MifareClassic.TYPE_CLASSIC) {
-                        try {
-                            mfc.connect();
-                            byte[] currentAuthKey = encrypted ? encKey : MifareClassic.KEY_DEFAULT;
-                            byte[] zeroData = new byte[16];
-                            Arrays.fill(zeroData, (byte) 0);
-                            if (mfc.authenticateSectorWithKeyA(1, currentAuthKey)) {
-                                mfc.writeBlock(4, zeroData);
-                                mfc.writeBlock(5, zeroData);
-                                mfc.writeBlock(6, zeroData);
-                                if (encrypted) {
-                                    byte[] trailer1 = mfc.readBlock(7);
-                                    System.arraycopy(MifareClassic.KEY_DEFAULT, 0, trailer1, 0, 6);
-                                    System.arraycopy(MifareClassic.KEY_DEFAULT, 0, trailer1, 10, 6);
-                                    mfc.writeBlock(7, trailer1);
-                                }
-                            }
-                            if (mfc.authenticateSectorWithKeyA(2, MifareClassic.KEY_DEFAULT)) {
-                                mfc.writeBlock(8, zeroData);
-                                mfc.writeBlock(9, zeroData);
-                                mfc.writeBlock(10, zeroData);
-                            }
-                            if (encrypted) {
-                                encrypted = false;
-                                mainHandler.post(() -> main.tagid.setText(bytesToHex(currentTag.getId())));
-                            }
-                            playBeep();
-                            showToast(R.string.tag_formatted, Toast.LENGTH_SHORT);
-                        } catch (Exception e) {
-                            showToast(R.string.error_formatting_tag, Toast.LENGTH_SHORT);
-                        } finally {
-                            try {
-                                mfc.close();
-                            } catch (Exception ignored) {
-                            }
-                        }
+            int failed = 0;
+            String paddedData = String.format("%-96s", tagData);
+            try (MifareClassic mfc = MifareClassic.get(currentTag)) {
+                mfc.connect();
+                byte[] fullDataBytes = paddedData.getBytes(StandardCharsets.UTF_8);
+                byte[] keyS1 = encrypted ? encKey : MifareClassic.KEY_DEFAULT;
+                // Check both halves first, so a card with an old owner's key isn't left half written.
+                if (!openSector(mfc, 2, MifareClassic.KEY_DEFAULT, 3)) {
+                    failed = R.string.err_half_locked;
+                } else if (openSector(mfc, 1, keyS1, 3)) {
+                    byte[] s1Raw = Arrays.copyOfRange(fullDataBytes, 0, 48);
+                    byte[] s1ToDisk = cipherData(1, s1Raw);
+                    for (int i = 0; i < 48; i += 16) {
+                        mfc.writeBlock(4 + (i / 16), Arrays.copyOfRange(s1ToDisk, i, i + 16));
+                    }
+                    if (!encrypted) {
+                        byte[] trailer = mfc.readBlock(7);
+                        System.arraycopy(encKey, 0, trailer, 0, 6);
+                        System.arraycopy(encKey, 0, trailer, 10, 6);
+                        mfc.writeBlock(7, trailer);
+                        encrypted = true;
+                    }
+                    if (!openSector(mfc, 2, MifareClassic.KEY_DEFAULT, 3)) {
+                        failed = R.string.err_half_locked;
                     } else {
-                        showToast(R.string.invalid_tag_type, Toast.LENGTH_SHORT);
+                        byte[] s2ToDisk = Arrays.copyOfRange(fullDataBytes, 48, 96); // Plain text
+                        for (int i = 0; i < 48; i += 16) {
+                            mfc.writeBlock(8 + (i / 16), Arrays.copyOfRange(s2ToDisk, i, i + 16));
+                        }
                     }
-                });
-                dialog.dismiss();
-            });
-            builder.setNegativeButton(R.string.cancel, (dialog, which) -> dialog.dismiss());
-            AlertDialog alert = builder.create();
-            alert.show();
-            if (alert.getWindow() != null) {
-                alert.getWindow().setBackgroundDrawableResource(R.color.background_alt);
-                alert.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-                alert.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
+                } else {
+                    failed = R.string.err_locked;
+                }
+            } catch (Exception e) {
+                failed = R.string.err_lost;
             }
-        } else {
-            showToast(R.string.no_tag_found, Toast.LENGTH_SHORT);
-        }
-    }
-
-    void ReadSpoolData() {
-        executorService.execute(() -> {
-            String tagData = ReadTag();
-            if (tagData == null || tagData.length() < 40 || tagData.startsWith("\0")) {
-                if (tagData != null && tagData.startsWith("\0"))
-                    showToast(R.string.unknown_or_empty_tag, Toast.LENGTH_SHORT);
+            if (failed == 0) {
+                try {
+                    if (!paddedData.equals(readTagData())) failed = R.string.err_verify;
+                } catch (Exception e) {
+                    failed = R.string.err_verify;
+                }
+            }
+            if (failed != 0) {
+                int message = failed;
+                mainHandler.post(() -> onFail.onFail(message));
                 return;
             }
-
-            String materialIdDB  = tagData.substring(12, 17).toUpperCase();
-            String colorHex      = tagData.substring(18, 24).toUpperCase();
-            String weightStr     = GetMaterialWeight(tagData.substring(24, 28).toUpperCase());
-            String tagPrinter    = tagData.length() > 40 ? tagData.substring(40).trim().toLowerCase() : "";
-
-            // Fall back to current printer if tag value is empty or unrecognised
-            boolean printerKnown = !tagPrinter.isEmpty() &&
-                    printerDb.stream().anyMatch(p -> p.equalsIgnoreCase(tagPrinter));
-            String resolvedPrinter = printerKnown ? tagPrinter : PrinterType;
-
-            // DB lookup for brand + material name (open DB directly, no UI side effects)
-            String vendorName   = null;
-            String materialName = null;
-            try {
-                filamentDB fdb = filamentDB.getInstance(context, resolvedPrinter);
-                MatDB db = fdb.matDB();
-                Filament f = db.getFilamentById(materialIdDB);
-                if (f != null) {
-                    vendorName   = f.filamentVendor;
-                    materialName = f.filamentName;
-                }
-            } catch (Exception ignored) {}
-
-            final String fPrinter      = resolvedPrinter;
-            final boolean fSwitch      = !resolvedPrinter.equalsIgnoreCase(PrinterType);
-            final String fMaterialId   = materialIdDB;
-            final String fColor        = colorHex;
-            final String fWeight       = weightStr;
-            final String fVendor       = vendorName;
-
+            playBeep();
+            String writtenUid = bytesToHex(currentTag.getId());
             mainHandler.post(() -> {
-                // Color
-                MaterialColor = fColor;
-                main.txtcolor.setText(fColor);
-                try {
-                    int c = Color.parseColor("#" + fColor);
-                    setColorViewColor(c);
-                    main.txtcolor.setTextColor(getContrastColor(c));
-                } catch (Exception ignored) {}
-
-                // Weight / spool size
-                MaterialWeight = fWeight;
-                for (int i = 0; i < sadapter.getCount(); i++) {
-                    if (fWeight.equals(sadapter.getItem(i))) { SelectedSize = i; break; }
+                if (GetSetting(context, "enablesm", false)) {
+                    tagWriteCount = Math.min(tagWriteCount + 1, 2);
+                    writeRfidTagIdToSpoolman(writtenUid, tagWriteCount);
                 }
-                main.spoolsize.setText(fWeight, false);
-
-                // Pre-set MaterialID so setMaterial() will auto-select it
-                MaterialID = fMaterialId;
-
-                // Clear any queued spool — user will create a fresh one
-                SaveSetting(context, "sm_spool_id", "");
-
-                // Switch printer if tag says something different
-                if (fSwitch) {
-                    PrinterType = fPrinter;
-                    for (int i = 0; i < padapter.getCount(); i++) {
-                        String item = padapter.getItem(i);
-                        if (item != null && item.equalsIgnoreCase(fPrinter)) {
-                            SelectedPrinter = item;
-                            main.type.setText(item, false);
-                            break;
-                        }
-                    }
-                    SaveSetting(context, "printer", fPrinter);
-                }
-
-                // Load correct DB; this posts setMaterial(initialBrand) internally
-                setMatDb(fPrinter);
-
-                // Override brand + material after setMatDb's internal post settles
-                if (fVendor != null) {
-                    mainHandler.post(() -> {
-                        main.brand.setText(fVendor, false);
-                        MaterialVendor = fVendor;
-                        for (int i = 0; i < badapter.getCount(); i++) {
-                            if (fVendor.equals(badapter.getItem(i))) { SelectedBrand = i; break; }
-                        }
-                        setMaterial(fVendor);
-                    });
-                }
-
-                showToast(R.string.data_read_from_tag, Toast.LENGTH_SHORT);
+                onSuccess.run();
             });
         });
     }
 
-    void WriteSpoolData(String MaterialID, String Color, String Length) {
-        WriteSpoolData(MaterialID, Color, Length, null);
+    /** Clears the tag and puts the factory key back. Runs on the tag thread. */
+    private void FormatTag(Runnable onSuccess, FailListener onFail) {
+        int failed = 0;
+        try (MifareClassic mfc = MifareClassic.get(currentTag)) {
+            mfc.connect();
+            byte[] zeroData = new byte[16];
+            if (openSector(mfc, 1, encrypted ? encKey : MifareClassic.KEY_DEFAULT, 3)) {
+                mfc.writeBlock(4, zeroData);
+                mfc.writeBlock(5, zeroData);
+                mfc.writeBlock(6, zeroData);
+                if (encrypted) {
+                    byte[] trailer1 = mfc.readBlock(7);
+                    System.arraycopy(MifareClassic.KEY_DEFAULT, 0, trailer1, 0, 6);
+                    System.arraycopy(MifareClassic.KEY_DEFAULT, 0, trailer1, 10, 6);
+                    mfc.writeBlock(7, trailer1);
+                    encrypted = false;
+                }
+                if (openSector(mfc, 2, MifareClassic.KEY_DEFAULT, 3)) {
+                    mfc.writeBlock(8, zeroData);
+                    mfc.writeBlock(9, zeroData);
+                    mfc.writeBlock(10, zeroData);
+                }
+                playBeep();
+            } else {
+                failed = R.string.err_locked;
+            }
+        } catch (Exception e) {
+            failed = R.string.err_lost;
+        }
+        int message = failed;
+        mainHandler.post(() -> {
+            if (message == 0) onSuccess.run();
+            else onFail.onFail(message);
+        });
     }
 
-    void WriteSpoolData(String MaterialID, String Color, String Length, Runnable onSuccess) {
+    void WriteSpoolData(String MaterialID, String Color, String Length, Runnable onSuccess, FailListener onFail) {
         String filamentId = "1" + MaterialID;
         String vendorId = "0276";
         String color = "0" + Color;
@@ -829,170 +948,24 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         if (GetSetting(context, "enablesm", false)) {
             serialNum = GetSpoolmanSerialNum();
             if (serialNum == null || serialNum.isEmpty()) {
-                showToast("Spoolman spool ID not set. Create a spool in Spoolman first.", Toast.LENGTH_SHORT);
+                onFail.onFail(R.string.no_spools_found);
                 return;
             }
         } else {
             serialNum = GetSetting(context, "ser", getString(R.string.def_ser));
         }
-        String reserve = "000000";
+        // Fills the encrypted sector up to 48 characters, so the printer name starts in the plain one.
+        String reserve = "00000000000000";
         String batch = "A2";
-        WriteTag("AB124" + vendorId + batch + filamentId + color + Length + serialNum + reserve + PrinterType, onSuccess);
-    }
-
-    String GetSpoolmanSerialNum() {
-        String idRaw = GetSetting(context, "sm_spool_id", "");
-        if (idRaw == null) return null;
-        String trimmed = idRaw.trim();
-        if (trimmed.isEmpty()) return null;
-        try {
-            int id = Integer.parseInt(trimmed);
-            if (id <= 0 || id > 999999) return null;
-            return String.format(Locale.US, "%06d", id);
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    void openPicker() {
-        try {
-            pickerDialog = new Dialog(context, R.style.Theme_SpoolID);
-            pickerDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            pickerDialog.setCanceledOnTouchOutside(false);
-            pickerDialog.setTitle(R.string.pick_color);
-            PickerDialogBinding dl = PickerDialogBinding.inflate(getLayoutInflater());
-            View rv = dl.getRoot();
-            colorDialog = dl;
-
-            pickerDialog.setContentView(rv);
-            gradientBitmap = null;
-
-            dl.btncls.setOnClickListener(v -> {
-                MaterialColor = dl.txtcolor.getText().toString();
-                if (customDialog != null && customDialog.isShowing()) {
-                    manual.txtcolor.setText(format("0%s", MaterialColor));
-                } else {
-                    if (dl.txtcolor.getText().toString().length() == 6) {
-                        try {
-                            int color = Color.rgb(dl.redSlider.getProgress(), dl.greenSlider.getProgress(), dl.blueSlider.getProgress());
-                            setColorViewColor(color);
-                            main.txtcolor.setText(MaterialColor);
-                            main.txtcolor.setTextColor(getContrastColor(Color.parseColor("#" + MaterialColor)));
-                        } catch (Exception ignored) {
-                        }
-                    }
-                }
-                pickerDialog.dismiss();
-            });
-
-            dl.redSlider.setProgress(Color.red(Color.parseColor("#" + MaterialColor)));
-            dl.greenSlider.setProgress(Color.green(Color.parseColor("#" + MaterialColor)));
-            dl.blueSlider.setProgress(Color.blue(Color.parseColor("#" + MaterialColor)));
-
-
-            setupPresetColors(dl);
-            updateColorDisplay(dl, dl.redSlider.getProgress(), dl.greenSlider.getProgress(), dl.blueSlider.getProgress());
-            setupGradientPicker(dl);
-
-            dl.gradientPickerView.setOnTouchListener((v, event) -> {
-                v.performClick();
-                if (gradientBitmap == null) {
-                    return false;
-                }
-                if (event.getAction() == MotionEvent.ACTION_DOWN || event.getAction() == MotionEvent.ACTION_MOVE) {
-                    float touchX = event.getX();
-                    float touchY = event.getY();
-                    int pixelX = Math.max(0, Math.min(gradientBitmap.getWidth() - 1, (int) touchX));
-                    int pixelY = Math.max(0, Math.min(gradientBitmap.getHeight() - 1, (int) touchY));
-                    int pickedColor = gradientBitmap.getPixel(pixelX, pixelY);
-                    setSlidersFromColor(dl, Color.argb(255, Color.red(pickedColor), Color.green(pickedColor), Color.blue(pickedColor)));
-                    return true;
-                }
-                return false;
-            });
-
-            setupCollapsibleSection(dl,
-                    dl.rgbSlidersHeader,
-                    dl.rgbSlidersContent,
-                    dl.rgbSlidersToggleIcon,
-                    GetSetting(context, "RGB_VIEW", false)
-            );
-            setupCollapsibleSection(dl,
-                    dl.gradientPickerHeader,
-                    dl.gradientPickerContent,
-                    dl.gradientPickerToggleIcon,
-                    GetSetting(context, "PICKER_VIEW", true)
-            );
-            setupCollapsibleSection(dl,
-                    dl.presetColorsHeader,
-                    dl.presetColorsContent,
-                    dl.presetColorsToggleIcon,
-                    GetSetting(context, "PRESET_VIEW", true)
-            );
-            setupCollapsibleSection(dl,
-                    dl.photoColorHeader,
-                    dl.photoColorContent,
-                    dl.photoColorToggleIcon,
-                    GetSetting(context, "PHOTO_VIEW", false)
-            );
-
-
-            SeekBar.OnSeekBarChangeListener rgbChangeListener = new SeekBar.OnSeekBarChangeListener() {
-                @Override
-                public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                    updateColorDisplay(dl, dl.redSlider.getProgress(), dl.greenSlider.getProgress(), dl.blueSlider.getProgress());
-                }
-
-                @Override
-                public void onStartTrackingTouch(SeekBar seekBar) {
-                }
-
-                @Override
-                public void onStopTrackingTouch(SeekBar seekBar) {
-                }
-            };
-
-            dl.redSlider.setOnSeekBarChangeListener(rgbChangeListener);
-            dl.greenSlider.setOnSeekBarChangeListener(rgbChangeListener);
-            dl.blueSlider.setOnSeekBarChangeListener(rgbChangeListener);
-
-            dl.txtcolor.setOnClickListener(v -> showHexInputDialog(dl));
-
-            dl.photoImage.setOnClickListener(v -> {
-                Drawable drawable = ContextCompat.getDrawable(dl.photoImage.getContext(), R.drawable.camera);
-                if (dl.photoImage.getDrawable() != null && drawable != null) {
-                    if (Objects.equals(dl.photoImage.getDrawable().getConstantState(), drawable.getConstantState())) {
-                        checkPermissionsAndCapture();
-                    }
-                } else {
-                    checkPermissionsAndCapture();
-                }
-            });
-
-            dl.clearImage.setOnClickListener(v -> {
-
-                dl.photoImage.setImageResource(R.drawable.camera);
-                dl.photoImage.setDrawingCacheEnabled(false);
-                dl.photoImage.buildDrawingCache(false);
-                dl.photoImage.setOnTouchListener(null);
-                dl.clearImage.setVisibility(View.GONE);
-
-            });
-            pickerDialog.show();
-        } catch (Exception ignored) {
-        }
+        WriteTag("AB124" + vendorId + batch + filamentId + color + Length + serialNum + reserve + PrinterType, onSuccess, onFail);
     }
 
     void openCustom() {
         try {
             customDialog = new Dialog(context, R.style.Theme_SpoolID);
-            customDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            customDialog.setCanceledOnTouchOutside(false);
-            customDialog.setTitle(R.string.custom_tag_data);
             manual = ManualDialogBinding.inflate(getLayoutInflater());
             View rv = manual.getRoot();
-            customDialog.setContentView(rv);
+            Ui.fullScreen(customDialog, rv, getString(R.string.edit_raw));
             manual.txtmonth.setText(GetSetting(context, "mon", getResources().getString(R.string.def_mon)));
             manual.txtday.setText(GetSetting(context, "day", getResources().getString(R.string.def_day)));
             manual.txtyear.setText(GetSetting(context, "yr", getResources().getString(R.string.def_yr)));
@@ -1003,8 +976,9 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             manual.txtlength.setText(GetSetting(context, "len", getResources().getString(R.string.def_len)));
             manual.txtserial.setText(GetSetting(context, "ser", getResources().getString(R.string.def_ser)));
             manual.txtreserve.setText(GetSetting(context, "res", getResources().getString(R.string.def_res)));
-            manual.btncls.setOnClickListener(v -> customDialog.dismiss());
-            manual.layoutColor.setEndIconOnClickListener(view -> openPicker());
+            manual.layoutColor.setEndIconOnClickListener(view -> openPicker(
+                    Ui.parseColor(String.valueOf(manual.txtcolor.getText()).replaceFirst("^0", ""), Color.WHITE),
+                    hex -> manual.txtcolor.setText(format("0%s", hex))));
             manual.layoutSerial.setEndIconOnClickListener(v -> {
                 SecureRandom random = new SecureRandom();
                 manual.txtserial.setText(format(Locale.getDefault(), "%06d", random.nextInt(900000)));
@@ -1040,7 +1014,8 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                         && Objects.requireNonNull(manual.txtserial.getText()).length() == 6 && Objects.requireNonNull(manual.txtreserve.getText()).length() == 6) {
                     WriteTag(manual.txtmonth.getText().toString() + manual.txtday.getText().toString() + manual.txtyear.getText().toString()
                             + manual.txtvendor.getText().toString() + manual.txtbatch.getText().toString() + manual.txtmaterial.getText().toString() + manual.txtcolor.getText().toString()
-                            + manual.txtlength.getText().toString() + manual.txtserial.getText().toString() + manual.txtreserve.getText().toString());
+                            + manual.txtlength.getText().toString() + manual.txtserial.getText().toString() + manual.txtreserve.getText().toString(),
+                            () -> showToast(R.string.data_written, Toast.LENGTH_SHORT), message -> showToast(message, Toast.LENGTH_LONG));
                     SaveSetting(context, "mon", manual.txtmonth.getText().toString().toUpperCase());
                     SaveSetting(context, "day", manual.txtday.getText().toString().toUpperCase());
                     SaveSetting(context, "yr", manual.txtyear.getText().toString().toUpperCase());
@@ -1055,7 +1030,6 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                     showToast(R.string.incorrect_tag_data_length, Toast.LENGTH_SHORT);
                 }
             });
-            manual.btnfmt.setOnClickListener(v -> FormatTag());
             manual.btnrst.setOnClickListener(v -> {
                 manual.txtmonth.setText(R.string.def_mon);
                 manual.txtday.setText(R.string.def_day);
@@ -1084,16 +1058,97 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         }
     }
 
+    void loadTagMemory() {
+        try {
+            tagDialog = new Dialog(context, R.style.Theme_SpoolID);
+            TagDialogBinding tdl = TagDialogBinding.inflate(getLayoutInflater());
+            View rv = tdl.getRoot();
+            Ui.fullScreen(tagDialog, rv, getString(R.string.tag_memory));
+            tdl.btnread.setOnClickListener(v -> readTagMemory(tdl));
+            tagView = tdl.recyclerView;
+            LinearLayoutManager layoutManager = new LinearLayoutManager(context);
+            layoutManager.setOrientation(LinearLayoutManager.VERTICAL);
+            layoutManager.scrollToPosition(0);
+            tagView.setLayoutManager(layoutManager);
+            tagAdapter = new tagAdapter(context, new tagItem[0]);
+            tagView.setAdapter(tagAdapter);
+            tagDialog.show();
+            if (currentTag != null) {
+                readTagMemory(tdl);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    void readTagMemory(TagDialogBinding tdl) {
+        if (currentTag == null) {
+            showToast(getString(R.string.no_tag_found), Toast.LENGTH_SHORT);
+            return;
+        }
+        executorService.execute(() -> {
+            try (MifareClassic mfc = MifareClassic.get(currentTag)) {
+                try {
+                    mfc.connect();
+                    int sectorCount = mfc.getSectorCount();
+                    List<tagItem> found = new ArrayList<>();
+                    for (int s = 0; s < sectorCount; s++) {
+                        int firstBlock = mfc.sectorToBlock(s);
+                        int blockCount = mfc.getBlockCountInSector(s);
+                        if (!openSector(mfc, s, s == 1 && encrypted ? encKey : MifareClassic.KEY_DEFAULT, 2)) {
+                            tagItem locked = new tagItem();
+                            locked.tKey = getString(R.string.memory_blocks, firstBlock, firstBlock + blockCount - 1);
+                            locked.tValue = getString(R.string.memory_locked);
+                            found.add(locked);
+                            continue;
+                        }
+                        for (int b = 0; b < blockCount; b++) {
+                            tagItem item = new tagItem();
+                            item.tKey = getString(R.string.memory_block, firstBlock + b, getMifareBlockDefinition(s, b, blockCount));
+                            item.tValue = bytesToHex(mfc.readBlock(firstBlock + b)).trim();
+                            found.add(item);
+                        }
+                    }
+                    tagItem[] filledItems = found.toArray(new tagItem[0]);
+                    mainHandler.post(() -> {
+                        tagAdapter = new tagAdapter(context, filledItems);
+                        tagAdapter.setHasStableIds(true);
+                        tagView.setAdapter(tagAdapter);
+                    });
+                } catch (Exception ignored) {
+                    showToast(getString(R.string.error_reading_tag), Toast.LENGTH_SHORT);
+                } finally {
+                    try {
+                        if (mfc.isConnected()) mfc.close();
+                    } catch (Exception ignored) {
+                    }
+                }
+            } catch (Exception ignored) {
+                showToast(getString(R.string.no_tag_found), Toast.LENGTH_SHORT);
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- filament database
+
+    /** Lists are numbered by the second they were made, so a date says more. */
+    private String listDate(long version) {
+        if (version <= 0) return getString(R.string.version_unknown);
+        if (version > 4000000000L) return getString(R.string.version_custom);
+        return android.text.format.DateFormat.getMediumDateFormat(context).format(new Date(version * 1000L));
+    }
+
+    private String defaultPassword() {
+        if (PrinterType.contains("hi")) return "Creality2024";
+        return PrinterType.contains("k1") ? "creality_2023" : "creality_2024";
+    }
+
     void openUpdate() {
         try {
             updateDialog = new Dialog(context, R.style.Theme_SpoolID);
-            updateDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            updateDialog.setCanceledOnTouchOutside(false);
-            updateDialog.setTitle(R.string.update);
             UpdateDialogBinding dl = UpdateDialogBinding.inflate(getLayoutInflater());
             View rv = dl.getRoot();
-            updateDialog.setContentView(rv);
-            dl.chkpres.setChecked(GetSetting(context, "preserve", false));
+            Ui.fullScreen(updateDialog, rv, getString(R.string.update_list));
+            dl.chkpres.setChecked(GetSetting(context, "preserve", true));
             dl.chkpres.setOnClickListener(v -> {
                 SaveSetting(context, "preserve", dl.chkpres.isChecked());
             });
@@ -1113,6 +1168,8 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                                 }
                                 ArrayAdapter<PrinterOption> adapter = new ArrayAdapter<>(context, R.layout.spinner_item, options);
                                 dl.type.setAdapter(adapter);
+                                if (!dl.chkprnt.isChecked() && options.size() > 1) dl.type.setVisibility(View.VISIBLE);
+                                if (!dl.chkprnt.isChecked()) dl.imgframe.setVisibility(View.VISIBLE);
                                 for (int i = 0; i < adapter.getCount(); i++) {
                                     PrinterOption option = adapter.getItem(i);
                                     if (option != null && option.displayName.equalsIgnoreCase(GetSetting(context, "update_select_" + PrinterType, ""))) {
@@ -1126,11 +1183,9 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                                         PrinterOption selected = (PrinterOption) parent.getItemAtPosition(position);
                                         try {
                                             SaveSetting(context, "update_select_" + PrinterType, selected.displayName);
-                                            String thumbnail = selected.data.getString("thumbnail");
                                             jsonVersion = selected.data.getLong("version");
                                             if (!dl.chkprnt.isChecked())
-                                                dl.txtnewver.setText(format(Locale.getDefault(), getString(R.string.printer_version), jsonVersion));
-                                            loadImage(thumbnail, dl.imgprinter);
+                                                dl.txtnewver.setText(getString(R.string.printer_version, listDate(jsonVersion)));
                                         } catch (Exception ignored) {
                                         }
                                     }
@@ -1150,105 +1205,49 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             dl.imgtext.setOnClickListener(v -> {
                 PrinterOption selected = (PrinterOption) dl.type.getItemAtPosition(dl.type.getSelectedItemPosition());
                 try {
-                    AlertDialog.Builder builder = new AlertDialog.Builder(context);
-                    SpannableString titleText = new SpannableString("Update Information");
-                    titleText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.primary_brand)), 0, titleText.length(), 0);
-                    Date updDate = new Date(jsonVersion * 1000L);
-                    DateFormat df = android.text.format.DateFormat.getMediumDateFormat(context);
-                    SpannableString messageText = new SpannableString(selected.data.getString("name") + " (" +
-                            selected.data.getString("printerIntName") + ")\n" + df.format(updDate) + "\n" + jsonVersion + " (" + selected.data.getString("showVersion") + ")\n\n" +
-                            selected.data.getString("descriptionI18n") + "\n\n");
-                    messageText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.text_main)), 0, messageText.length(), 0);
-                    builder.setTitle(titleText);
-                    builder.setMessage(messageText);
-                    builder.setNegativeButton(R.string.cancel, (dialog, which) -> dialog.dismiss());
-                    AlertDialog alert = builder.create();
-                    alert.show();
-                    if (alert.getWindow() != null) {
-                        alert.getWindow().setBackgroundDrawableResource(R.color.background_alt);
-                        alert.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-                    }
+                    new MaterialAlertDialogBuilder(context)
+                            .setTitle(selected.data.getString("name") + ", " + listDate(jsonVersion))
+                            .setMessage(selected.data.getString("descriptionI18n"))
+                            .setPositiveButton(R.string.close, null)
+                            .show();
                 } catch (Exception ignored) {
                 }
             });
 
+            Runnable source = () -> {
+                boolean fromPrinter = dl.chkprnt.isChecked();
+                int own = fromPrinter ? View.VISIBLE : View.GONE, cloud = fromPrinter ? View.GONE : View.VISIBLE;
+                dl.layoutAddress.setVisibility(own);
+                dl.layoutPsw.setVisibility(own);
+                dl.updatedesc.setVisibility(own);
+                dl.btnchk.setVisibility(own);
+                dl.imgframe.setVisibility(dl.type.getCount() == 0 ? View.GONE : cloud);
+                dl.type.setVisibility(fromPrinter || dl.type.getCount() < 2 ? View.GONE : View.VISIBLE);
+                dl.btnupd.setVisibility(cloud);
+                dl.txtnewver.setText(fromPrinter ? "" : getString(R.string.printer_version, listDate(jsonVersion)));
+                dl.txtmsg.setText("");
+            };
             dl.chkprnt.setChecked(GetSetting(context, "fromprinter_" + PrinterType, false));
             dl.chkprnt.setOnCheckedChangeListener((buttonView, isChecked) -> {
                 SaveSetting(context, "fromprinter_" + PrinterType, isChecked);
-                if (isChecked) {
-                    dl.layoutAddress.setVisibility(View.VISIBLE);
-                    dl.layoutPsw.setVisibility(View.VISIBLE);
-                    dl.updatedesc.setVisibility(View.VISIBLE);
-                    dl.updatedesc.setVisibility(View.VISIBLE);
-                    dl.btnchk.setVisibility(View.VISIBLE);
-                    dl.imgframe.setVisibility(View.INVISIBLE);
-                    dl.type.setVisibility(View.INVISIBLE);
-                    dl.typeborder.setVisibility(View.INVISIBLE);
-                    dl.btnupd.setVisibility(View.INVISIBLE);
-                    dl.lbltype.setVisibility(View.INVISIBLE);
-                    dl.txtnewver.setText("");
-                } else {
-                    dl.layoutAddress.setVisibility(View.INVISIBLE);
-                    dl.layoutPsw.setVisibility(View.INVISIBLE);
-                    dl.updatedesc.setVisibility(View.INVISIBLE);
-                    dl.updatedesc.setVisibility(View.INVISIBLE);
-                    dl.btnchk.setVisibility(View.INVISIBLE);
-                    dl.imgframe.setVisibility(View.VISIBLE);
-                    dl.type.setVisibility(View.VISIBLE);
-                    dl.typeborder.setVisibility(View.VISIBLE);
-                    dl.lbltype.setVisibility(View.VISIBLE);
-                    dl.btnupd.setVisibility(View.VISIBLE);
-                    dl.txtnewver.setText(format(Locale.getDefault(), getString(R.string.printer_version), jsonVersion));
-                }
-                dl.txtmsg.setText("");
+                source.run();
             });
+            source.run();
 
-            if (dl.chkprnt.isChecked()) {
-                dl.layoutAddress.setVisibility(View.VISIBLE);
-                dl.layoutPsw.setVisibility(View.VISIBLE);
-                dl.updatedesc.setVisibility(View.VISIBLE);
-                dl.btnchk.setVisibility(View.VISIBLE);
-                dl.imgframe.setVisibility(View.INVISIBLE);
-                dl.type.setVisibility(View.INVISIBLE);
-                dl.typeborder.setVisibility(View.INVISIBLE);
-                dl.lbltype.setVisibility(View.INVISIBLE);
-                dl.btnupd.setVisibility(View.INVISIBLE);
-                dl.txtnewver.setText("");
-            } else {
-                dl.layoutAddress.setVisibility(View.INVISIBLE);
-                dl.layoutPsw.setVisibility(View.INVISIBLE);
-                dl.btnchk.setVisibility(View.INVISIBLE);
-                dl.btnupd.setVisibility(View.VISIBLE);
-                dl.imgframe.setVisibility(View.VISIBLE);
-                dl.type.setVisibility(View.VISIBLE);
-                dl.typeborder.setVisibility(View.VISIBLE);
-                dl.lbltype.setVisibility(View.VISIBLE);
-                dl.txtnewver.setText(format(Locale.getDefault(), getString(R.string.printer_version), jsonVersion));
-                dl.updatedesc.setVisibility(View.INVISIBLE);
-            }
-
-            String sshDefault;
-            if (PrinterType.toLowerCase().contains("hi")) {
-                sshDefault = "Creality2024";
-            } else if (PrinterType.toLowerCase().contains("k1")) {
-                sshDefault = "creality_2023";
-            } else {
-                sshDefault = "creality_2024";
-            }
+            String sshDefault = defaultPassword();
 
             dl.txtpsw.setText(GetSetting(context, "psw_" + PrinterType, sshDefault));
             dl.txtaddress.setText(GetSetting(context, "host_" + PrinterType, ""));
-            dl.btncls.setOnClickListener(v -> updateDialog.dismiss());
-            dl.txtcurver.setText(format(Locale.getDefault(), getString(R.string.current_version), GetSetting(context, "version_" + PrinterType, -1L)));
-            dl.txtprinter.setText(format(getString(R.string.creality_type), PrinterType.toUpperCase().replace("CREALITY", "")));
+            dl.txtcurver.setText(getString(R.string.current_version, listDate(GetSetting(context, "version_" + PrinterType, -1L))));
+            dl.txtprinter.setText(SelectedPrinter);
 
             dl.btnchk.setOnClickListener(v -> {
                 String host = Objects.requireNonNull(dl.txtaddress.getText()).toString();
                 String psw = Objects.requireNonNull(dl.txtpsw.getText()).toString();
-                dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.text_main));
+                dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_on_surface));
                 dl.txtmsg.setText(R.string.checking_for_updates);
                 long version = GetSetting(context, "version_" + PrinterType, -1L);
-                dl.txtcurver.setText(format(Locale.getDefault(), getString(R.string.current_version), version));
+                dl.txtcurver.setText(getString(R.string.current_version, listDate(version)));
                 executorService.execute(() -> {
                     try {
                         String json;
@@ -1258,18 +1257,18 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
 
                             if (host.isEmpty()) {
                                 mainHandler.post(() -> {
-                                    dl.txtmsg.setTextColor(Color.RED);
+                                    dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_error));
                                     dl.txtmsg.setText(R.string.please_enter_printer_ip_address);
-                                    dl.btnupd.setVisibility(View.INVISIBLE);
+                                    dl.btnupd.setVisibility(View.GONE);
                                     dl.txtnewver.setText("");
                                 });
                                 return;
                             }
                             if (psw.isEmpty()) {
                                 mainHandler.post(() -> {
-                                    dl.txtmsg.setTextColor(Color.RED);
+                                    dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_error));
                                     dl.txtmsg.setText(R.string.please_enter_ssh_password);
-                                    dl.btnupd.setVisibility(View.INVISIBLE);
+                                    dl.btnupd.setVisibility(View.GONE);
                                     dl.txtnewver.setText("");
                                 });
                                 return;
@@ -1283,20 +1282,20 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                             JSONObject result = new JSONObject(materials.getString("result"));
                             long newVer = result.getLong("version");
                             mainHandler.post(() -> {
-                                dl.txtnewver.setText(format(Locale.getDefault(), getString(R.string.printer_version), newVer));
+                                dl.txtnewver.setText(getString(R.string.printer_version, listDate(newVer)));
                                 if (newVer > version) {
                                     dl.btnupd.setVisibility(View.VISIBLE);
-                                    dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.text_main));
+                                    dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_on_surface));
                                     dl.txtmsg.setText(R.string.update_available);
                                 } else {
-                                    dl.btnupd.setVisibility(View.INVISIBLE);
-                                    dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.text_main));
+                                    dl.btnupd.setVisibility(View.GONE);
+                                    dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_on_surface));
                                     dl.txtmsg.setText(R.string.no_update_available);
                                 }
                             });
                         } else {
                             mainHandler.post(() -> {
-                                dl.txtmsg.setTextColor(Color.RED);
+                                dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_error));
                                 dl.txtmsg.setText(R.string.unable_to_download_file_from_printer);
                             });
                         }
@@ -1308,7 +1307,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             dl.btnupd.setOnClickListener(v -> {
                 String host = GetSetting(context, "host_" + PrinterType, "");
                 String psw = GetSetting(context, "psw_" + PrinterType, sshDefault);
-                dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.text_main));
+                dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_on_surface));
                 dl.txtmsg.setText(R.string.downloading_update);
                 dl.btnupd.setEnabled(false);
                 executorService.execute(() -> {
@@ -1317,18 +1316,18 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                         if (GetSetting(context, "fromprinter_" + PrinterType, false)) {
                             if (host.isEmpty()) {
                                 mainHandler.post(() -> {
-                                    dl.txtmsg.setTextColor(Color.RED);
+                                    dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_error));
                                     dl.txtmsg.setText(R.string.please_enter_printer_ip_address);
-                                    dl.btnupd.setVisibility(View.INVISIBLE);
+                                    dl.btnupd.setVisibility(View.GONE);
                                     dl.txtnewver.setText("");
                                 });
                                 return;
                             }
                             if (psw.isEmpty()) {
                                 mainHandler.post(() -> {
-                                    dl.txtmsg.setTextColor(Color.RED);
+                                    dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_error));
                                     dl.txtmsg.setText(R.string.please_enter_ssh_password);
-                                    dl.btnupd.setVisibility(View.INVISIBLE);
+                                    dl.btnupd.setVisibility(View.GONE);
                                     dl.txtnewver.setText("");
                                 });
                                 return;
@@ -1346,19 +1345,24 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                             populateDatabase(context, matDb, json, PrinterType);
                             SaveSetting(context, "version_" + PrinterType, newVer);
                             mainHandler.postDelayed(() -> {
-                                dl.txtcurver.setText(format(Locale.getDefault(), getString(R.string.current_version), newVer));
-                                dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.text_main));
+                                dl.txtcurver.setText(getString(R.string.current_version, listDate(newVer)));
+                                dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_on_surface));
                                 dl.txtmsg.setText(R.string.update_successful);
                                 mainHandler.postDelayed(() -> restartApp(context), 2000);
                             }, 2000);
                         } else {
                             mainHandler.post(() -> {
-                                dl.txtmsg.setTextColor(Color.RED);
+                                dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_error));
                                 dl.txtmsg.setText(R.string.unable_to_download_file_from_printer);
                                 dl.btnupd.setEnabled(true);
                             });
                         }
-                    } catch (Exception ignored) {
+                    } catch (Exception e) {
+                        mainHandler.post(() -> {
+                            dl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_error));
+                            dl.txtmsg.setText(R.string.unable_to_download_file_from_printer);
+                            dl.btnupd.setEnabled(true);
+                        });
                     }
                 });
             });
@@ -1367,40 +1371,35 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         }
     }
 
-    void loadEdit() {
+    void loadEdit(String editId, String editName) {
         try {
             RecyclerView recyclerView;
             jsonAdapter recycleAdapter;
             editDialog = new Dialog(context, R.style.Theme_SpoolID);
-            editDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            editDialog.setCanceledOnTouchOutside(false);
-            editDialog.setTitle(R.string.filament_info);
             EditDialogBinding edl = EditDialogBinding.inflate(getLayoutInflater());
             View rv = edl.getRoot();
-            editDialog.setContentView(rv);
-            edl.btncls.setOnClickListener(v -> editDialog.dismiss());
+            Ui.fullScreen(editDialog, rv, editName);
 
             edl.btnsave.setOnClickListener(v -> {
                 try {
-                    JSONObject info = new JSONObject(GetMaterialInfo(matDb, MaterialID));
+                    JSONObject info = new JSONObject(GetMaterialInfo(matDb, editId));
                     JSONObject param = info.getJSONObject("kvParam");
                     for (jsonItem jsonItem : jsonItems) {
                         param.put(jsonItem.jKey, jsonItem.jValue);
                     }
-                    setMaterialInfo(matDb, MaterialID, info.toString());
+                    setMaterialInfo(matDb, editId, info.toString());
                 } catch (Exception ignored) {
                 }
                 editDialog.dismiss();
             });
 
-            edl.lbldesc.setText(MaterialName);
             recyclerView = edl.recyclerView;
             LinearLayoutManager layoutManager = new LinearLayoutManager(context);
             layoutManager.setOrientation(LinearLayoutManager.VERTICAL);
             layoutManager.scrollToPosition(0);
             recyclerView.setLayoutManager(layoutManager);
 
-            JSONObject info = new JSONObject(GetMaterialInfo(matDb, MaterialID));
+            JSONObject info = new JSONObject(GetMaterialInfo(matDb, editId));
             JSONObject param = info.getJSONObject("kvParam");
             jsonItems = new jsonItem[param.length()];
             int i = 0;
@@ -1412,7 +1411,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                 i++;
             }
 
-            recycleAdapter = new jsonAdapter(getBaseContext(), jsonItems);
+            recycleAdapter = new jsonAdapter(this, jsonItems);
             recycleAdapter.setHasStableIds(true);
             mainHandler.post(() -> {
                 recyclerView.setAdapter(recycleAdapter);
@@ -1438,23 +1437,19 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         }
     }
 
-    void loadAdd() {
+    void loadAdd(String copyId) {
         try {
             RecyclerView recyclerView;
             jsonAdapter recycleAdapter;
             addDialog = new Dialog(context, R.style.Theme_SpoolID);
-            addDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            addDialog.setCanceledOnTouchOutside(false);
-            addDialog.setTitle(R.string.filament_info);
             AddDialogBinding adl = AddDialogBinding.inflate(getLayoutInflater());
             View rv = adl.getRoot();
-            addDialog.setContentView(rv);
-            adl.btncls.setOnClickListener(v -> addDialog.dismiss());
+            Ui.fullScreen(addDialog, rv, getString(R.string.copy_filament));
 
             adl.btnadd.setOnClickListener(v -> {
                 try {
                     int maxTemp = 0, minTemp = 0;
-                    JSONObject info = new JSONObject(GetMaterialInfo(matDb, MaterialID));
+                    JSONObject info = new JSONObject(GetMaterialInfo(matDb, copyId));
                     JSONObject base = info.getJSONObject("base");
                     JSONObject kvParam = info.getJSONObject("kvParam");
 
@@ -1556,7 +1551,9 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
 
                     info.put("base", base);
                     addFilament(matDb, info);
+                    MaterialID = base.getString("id");
                     setMatDb(PrinterType);
+                    if (filamentDialog != null) filamentDialog.dismiss();
                 } catch (Exception ignored) {}
                 addDialog.dismiss();
             });
@@ -1568,7 +1565,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             layoutManager1.scrollToPosition(0);
             recyclerView.setLayoutManager(layoutManager1);
 
-            JSONObject info = new JSONObject(GetMaterialInfo(matDb, MaterialID));
+            JSONObject info = new JSONObject(GetMaterialInfo(matDb, copyId));
             JSONObject base = info.getJSONObject("base");
 
             jsonItems = new jsonItem[base.length()];
@@ -1581,7 +1578,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                 jsonItems[i].hintValue = base.get(key).toString();
                 i++;
             }
-            recycleAdapter = new jsonAdapter(getBaseContext(), jsonItems);
+            recycleAdapter = new jsonAdapter(this, jsonItems);
             recycleAdapter.setHasStableIds(true);
 
             mainHandler.post(() -> {
@@ -1611,14 +1608,10 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
     void openUpload() {
         try {
             saveDialog = new Dialog(context, R.style.Theme_SpoolID);
-            saveDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            saveDialog.setCanceledOnTouchOutside(false);
-            saveDialog.setTitle("Upload to Printer");
             SaveDialogBinding sdl = SaveDialogBinding.inflate(getLayoutInflater());
             View rv = sdl.getRoot();
-            saveDialog.setContentView(rv);
+            Ui.fullScreen(saveDialog, rv, getString(R.string.upload_list));
 
-            sdl.updatedesc.setText(getString(R.string.upload_desc_printer));
             sdl.chkprevent.setOnCheckedChangeListener((buttonView, isChecked) -> SaveSetting(context, "prevent_" + PrinterType, isChecked));
             sdl.chkprevent.setChecked(GetSetting(context, "prevent_" + PrinterType, true));
 
@@ -1629,29 +1622,19 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
 
                 if (isChecked) {
                     sdl.btnupload.setText(R.string.reset);
-                    sdl.chkreboot.setVisibility(View.INVISIBLE);
-                    sdl.chkprevent.setVisibility(View.INVISIBLE);
-                    sdl.updatedesc.setText(getString(R.string.upload_desc_printer).replace("update", "reset"));
+                    sdl.chkreboot.setVisibility(View.GONE);
+                    sdl.chkprevent.setVisibility(View.GONE);
                 } else {
                     sdl.btnupload.setText(R.string.upload);
                     sdl.chkreboot.setVisibility(View.VISIBLE);
                     sdl.chkprevent.setVisibility(View.VISIBLE);
-                    sdl.updatedesc.setText(getString(R.string.upload_desc_printer));
                 }
             });
 
-            String sshDefault;
-            if (PrinterType.toLowerCase().contains("hi")) {
-                sshDefault = "Creality2024";
-            } else if (PrinterType.toLowerCase().contains("k1")) {
-                sshDefault = "creality_2023";
-            } else {
-                sshDefault = "creality_2024";
-            }
+            String sshDefault = defaultPassword();
             sdl.txtpsw.setText(GetSetting(context, "psw_" + PrinterType, sshDefault));
             sdl.txtaddress.setText(GetSetting(context, "host_" + PrinterType, ""));
 
-            sdl.btncls.setOnClickListener(v -> saveDialog.dismiss());
 
             sdl.btnupload.setOnClickListener(v -> {
                 String host = Objects.requireNonNull(sdl.txtaddress.getText()).toString();
@@ -1659,42 +1642,25 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                 SaveSetting(context, "host_" + PrinterType, host);
                 SaveSetting(context, "psw_" + PrinterType, psw);
                 boolean reboot = sdl.chkreboot.isChecked();
-                sdl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.text_main));
+                sdl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_on_surface));
                 if (sdl.chkreset.isChecked()) {
-                    AlertDialog.Builder builder = new AlertDialog.Builder(context);
-                    SpannableString titleText = new SpannableString("Warning!");
-                    titleText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.primary_brand)), 0, titleText.length(), 0);
-                    SpannableString messageText;
-                    messageText = new SpannableString("context will restore the default printer database");
-                    messageText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.text_main)), 0, messageText.length(), 0);
-                    builder.setTitle(titleText);
-                    builder.setMessage(messageText);
-                    builder.setPositiveButton("Reset", (dialog, which) -> {
+                    Ui.confirm(context, getString(R.string.upload_list), getString(R.string.reset_warning), R.string.reset, () -> {
                         sdl.txtmsg.setText(R.string.resetting);
                         executorService.execute(() -> {
                             try {
                                 restorePrinterDB(context, psw, host, PrinterType);
                                 mainHandler.post(() -> {
-                                    sdl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.text_main));
+                                    sdl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_on_surface));
                                     sdl.txtmsg.setText(R.string.printer_database_has_been_reset);
                                 });
                             } catch (Exception ignored) {
                                 mainHandler.post(() -> {
-                                    sdl.txtmsg.setTextColor(Color.RED);
+                                    sdl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_error));
                                     sdl.txtmsg.setText(R.string.error_resetting_database);
                                 });
                             }
                         });
-                        dialog.dismiss();
                     });
-                    builder.setNegativeButton(R.string.cancel, (dialog, which) -> dialog.dismiss());
-                    AlertDialog alert = builder.create();
-                    alert.show();
-                    if (alert.getWindow() != null) {
-                        alert.getWindow().setBackgroundDrawableResource(R.color.background_alt);
-                        alert.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-                        alert.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-                    }
                     return;
                 }
 
@@ -1704,18 +1670,19 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                 } else {
                     version = format("%s", GetSetting(context, "version_" + PrinterType, -1L));
                 }
+                Ui.confirm(context, getString(R.string.upload_list), getString(R.string.upload_warning), R.string.upload, () ->
                 executorService.execute(() -> {
                     try {
                         if (host.isEmpty()) {
                             mainHandler.post(() -> {
-                                sdl.txtmsg.setTextColor(Color.RED);
+                                sdl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_error));
                                 sdl.txtmsg.setText(R.string.please_enter_printer_ip_address);
                             });
                             return;
                         }
                         if (psw.isEmpty()) {
                             mainHandler.post(() -> {
-                                sdl.txtmsg.setTextColor(Color.RED);
+                                sdl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_error));
                                 sdl.txtmsg.setText(R.string.please_enter_ssh_password);
                             });
                             return;
@@ -1723,176 +1690,23 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                         mainHandler.post(() -> sdl.txtmsg.setText(R.string.uploading));
                         saveDBToPrinter(matDb, psw, host, PrinterType, version, reboot);
                         mainHandler.post(() -> {
-                            sdl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.text_main));
+                            sdl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_on_surface));
                             sdl.txtmsg.setText(R.string.upload_successful);
                         });
 
                     } catch (Exception ignored) {
 
                         mainHandler.post(() -> {
-                            sdl.txtmsg.setTextColor(Color.RED);
+                            sdl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.m3_error));
                             sdl.txtmsg.setText(R.string.error_uploading_to_printer);
                         });
 
                     }
-                });
+                }));
             });
             saveDialog.show();
         } catch (Exception ignored) {
         }
-    }
-
-    private void updateColorDisplay(PickerDialogBinding dl, int currentRed, int currentGreen, int currentBlue) {
-        int color = Color.rgb(currentRed, currentGreen, currentBlue);
-        dl.colorDisplay.setBackgroundColor(color);
-        String hexCode = rgbToHex(currentRed, currentGreen, currentBlue);
-        dl.txtcolor.setText(hexCode);
-        dl.txtcolor.setTextColor(getContrastColor(Color.parseColor("#" + hexCode)));
-    }
-
-    private void setupPresetColors(PickerDialogBinding dl) {
-        dl.presetColorGrid.removeAllViews();
-        for (int color : presetColors()) {
-            Button colorButton = new Button(context);
-            FlexboxLayout.LayoutParams params = new FlexboxLayout.LayoutParams(
-                    (int) getResources().getDimension(R.dimen.preset_circle_size),
-                    (int) getResources().getDimension(R.dimen.preset_circle_size)
-            );
-            params.setMargins(
-                    (int) getResources().getDimension(R.dimen.preset_circle_margin),
-                    (int) getResources().getDimension(R.dimen.preset_circle_margin),
-                    (int) getResources().getDimension(R.dimen.preset_circle_margin),
-                    (int) getResources().getDimension(R.dimen.preset_circle_margin)
-            );
-            colorButton.setLayoutParams(params);
-            GradientDrawable circleDrawable = (GradientDrawable) ResourcesCompat.getDrawable(getResources(), R.drawable.circle_shape, null);
-            assert circleDrawable != null;
-            circleDrawable.setColor(color);
-            colorButton.setBackground(circleDrawable);
-            colorButton.setTag(color);
-            colorButton.setOnClickListener(v -> {
-                int selectedColor = (int) v.getTag();
-                setSlidersFromColor(dl, selectedColor);
-            });
-            dl.presetColorGrid.addView(colorButton);
-        }
-    }
-
-    private void setSlidersFromColor(PickerDialogBinding dl, int rgbColor) {
-        dl.redSlider.setProgress(Color.red(rgbColor));
-        dl.greenSlider.setProgress(Color.green(rgbColor));
-        dl.blueSlider.setProgress(Color.blue(rgbColor));
-        updateColorDisplay(dl, Color.red(rgbColor), Color.green(rgbColor), Color.blue(rgbColor));
-    }
-
-    private void showHexInputDialog(PickerDialogBinding dl) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(context, R.style.AlertDialogTheme);
-        builder.setTitle(R.string.enter_hex_color_rrggbb);
-        final EditText input = new EditText(context);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        input.setHint(R.string.rrggbb);
-        input.setTextColor(Color.BLACK);
-        input.setHintTextColor(Color.GRAY);
-        input.setTextAlignment(TEXT_ALIGNMENT_CENTER);
-        input.setText(rgbToHex(dl.redSlider.getProgress(), dl.greenSlider.getProgress(), dl.blueSlider.getProgress()));
-        InputFilter[] filters = new InputFilter[3];
-        filters[0] = new Utils.HexInputFilter();
-        filters[1] = new InputFilter.LengthFilter(6);
-        filters[2] = new InputFilter.AllCaps();
-        input.setFilters(filters);
-        builder.setView(input);
-        builder.setCancelable(true);
-        builder.setPositiveButton(R.string.submit, (dialog, which) -> {
-            String hexInput = input.getText().toString().trim();
-            if (isValidHexCode(hexInput)) {
-                setSlidersFromColor(dl, Color.parseColor("#" + hexInput));
-            } else {
-                showToast(R.string.invalid_hex_code_please_use_rrggbb_format, Toast.LENGTH_LONG);
-            }
-        });
-        builder.setNegativeButton(R.string.cancel, (dialog, which) -> dialog.cancel());
-        inputDialog = builder.create();
-        DisplayMetrics displayMetrics = new DisplayMetrics();
-        getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
-        int screenWidthPx = displayMetrics.widthPixels;
-        float density = getResources().getDisplayMetrics().density;
-        int maxWidthDp = 100;
-        int maxWidthPx = (int) (maxWidthDp * density);
-        int dialogWidthPx = (int) (screenWidthPx * 0.80);
-        if (dialogWidthPx > maxWidthPx) {
-            dialogWidthPx = maxWidthPx;
-        }
-        Objects.requireNonNull(inputDialog.getWindow()).setLayout(dialogWidthPx, WindowManager.LayoutParams.WRAP_CONTENT);
-        inputDialog.getWindow().setGravity(Gravity.CENTER); // Center the dialog on the screen
-        inputDialog.setOnShowListener(dialogInterface -> {
-            Button positiveButton = inputDialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            Button negativeButton = inputDialog.getButton(AlertDialog.BUTTON_NEGATIVE);
-            positiveButton.setTextColor(Color.parseColor("#82B1FF"));
-            negativeButton.setTextColor(Color.parseColor("#82B1FF"));
-        });
-        inputDialog.show();
-    }
-
-    void setupGradientPicker(PickerDialogBinding dl) {
-        dl.gradientPickerView.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
-            @Override
-            public void onGlobalLayout() {
-                dl.gradientPickerView.getViewTreeObserver().removeOnGlobalLayoutListener(this);
-                int width = dl.gradientPickerView.getWidth();
-                int height = dl.gradientPickerView.getHeight();
-                if (width > 0 && height > 0) {
-                    gradientBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-                    Canvas canvas = new Canvas(gradientBitmap);
-                    Paint paint = new Paint();
-                    float[] hsv = new float[3];
-                    hsv[1] = 1.0f;
-                    for (int y = 0; y < height; y++) {
-                        hsv[2] = 1.0f - (float) y / height;
-                        for (int x = 0; x < width; x++) {
-                            hsv[0] = (float) x / width * 360f;
-                            paint.setColor(Color.HSVToColor(255, hsv));
-                            canvas.drawPoint(x, y, paint);
-                        }
-                    }
-                    dl.gradientPickerView.setBackground(new BitmapDrawable(getResources(), gradientBitmap));
-                }
-            }
-        });
-    }
-
-    private void setupCollapsibleSection(PickerDialogBinding dl, LinearLayout header, final ViewGroup content, final ImageView toggleIcon, boolean isExpandedInitially) {
-        content.setVisibility(isExpandedInitially ? View.VISIBLE : View.GONE);
-        toggleIcon.setImageResource(isExpandedInitially ? R.drawable.ic_arrow_up : R.drawable.ic_arrow_down);
-        header.setOnClickListener(v -> {
-            if (content.getVisibility() == View.VISIBLE) {
-                content.setVisibility(View.GONE);
-                toggleIcon.setImageResource(R.drawable.ic_arrow_down);
-                if (header.getId() == dl.rgbSlidersHeader.getId()) {
-                    SaveSetting(context, "RGB_VIEW", false);
-                } else if (header.getId() == dl.gradientPickerHeader.getId()) {
-                    SaveSetting(context, "PICKER_VIEW", false);
-                } else if (header.getId() == dl.presetColorsHeader.getId()) {
-                    SaveSetting(context, "PRESET_VIEW", false);
-                } else if (header.getId() == dl.photoColorHeader.getId()) {
-                    SaveSetting(context, "PHOTO_VIEW", false);
-                }
-            } else {
-                content.setVisibility(View.VISIBLE);
-                toggleIcon.setImageResource(R.drawable.ic_arrow_up);
-                if (header.getId() == dl.rgbSlidersHeader.getId()) {
-                    SaveSetting(context, "RGB_VIEW", true);
-                } else if (header.getId() == dl.gradientPickerHeader.getId()) {
-                    SaveSetting(context, "PICKER_VIEW", true);
-                    if (gradientBitmap == null) {
-                        setupGradientPicker(dl);
-                    }
-                } else if (header.getId() == dl.presetColorsHeader.getId()) {
-                    SaveSetting(context, "PRESET_VIEW", true);
-                } else if (header.getId() == dl.photoColorHeader.getId()) {
-                    SaveSetting(context, "PHOTO_VIEW", true);
-                }
-            }
-        });
     }
 
     private void setupActivityResultLaunchers() {
@@ -1962,8 +1776,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                     bitmap -> {
                         try {
                             if (bitmap != null && pickerDialog != null && pickerDialog.isShowing()) {
-                                colorDialog.photoImage.setImageBitmap(bitmap);
-                                setupPhotoPicker(colorDialog.photoImage);
+                                showPhoto(bitmap);
                             } else {
                                 showToast(R.string.photo_capture_cancelled_or_failed, Toast.LENGTH_SHORT);
                             }
@@ -2022,7 +1835,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             } catch (Exception e) {
                 showToast(getString(R.string.database_saf_export_failed) + e.getMessage(), Toast.LENGTH_LONG);
             } finally {
-                filamentDB.getInstance(context, PrinterType);
+                mainHandler.post(() -> setMatDb(PrinterType));
             }
         });
     }
@@ -2043,7 +1856,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             } catch (Exception e) {
                 showToast(getString(R.string.database_legacy_export_failed) + e.getMessage(), Toast.LENGTH_LONG);
             } finally {
-                filamentDB.getInstance(context, PrinterType);
+                mainHandler.post(() -> setMatDb(PrinterType));
             }
         });
     }
@@ -2071,15 +1884,13 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                     boolean val = dbDir.mkdirs();
                 }
                 copyUriToFile(context, sourceUri, dbFile);
-                filamentDB.getInstance(context, PrinterType);
-                setMatDb(PrinterType);
+                mainHandler.post(() -> setMatDb(PrinterType));
                 showToast(R.string.database_imported_successfully, Toast.LENGTH_LONG);
             } catch (Exception e) {
                 showToast(getString(R.string.database_saf_import_failed) + e.getMessage(), Toast.LENGTH_LONG);
             } finally {
                 if (filamentDB.INSTANCE == null) {
-                    filamentDB.getInstance(context, PrinterType);
-                    setMatDb(PrinterType);
+                    mainHandler.post(() -> setMatDb(PrinterType));
                 }
             }
         });
@@ -2106,403 +1917,280 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                     boolean val = dbDir.mkdirs();
                 }
                 copyFile(sourceDbFile, dbFile);
-                filamentDB.getInstance(context, PrinterType);
-                setMatDb(PrinterType);
+                mainHandler.post(() -> setMatDb(PrinterType));
                 showToast(R.string.database_imported_successfully, Toast.LENGTH_LONG);
 
             } catch (Exception e) {
                 showToast(getString(R.string.database_legacy_import_failed) + e.getMessage(), Toast.LENGTH_LONG);
             } finally {
                 if (filamentDB.INSTANCE == null) {
-                    filamentDB.getInstance(context, PrinterType);
-                    setMatDb(PrinterType);
+                    mainHandler.post(() -> setMatDb(PrinterType));
                 }
             }
         });
     }
 
-    private void showImportDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        SpannableString titleText = new SpannableString(getString(R.string.import_database));
-        titleText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.primary_brand)), 0, titleText.length(), 0);
-        SpannableString messageText = new SpannableString(format(getString(R.string.restore_s_database), PrinterType.toUpperCase()));
-        messageText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.text_main)), 0, messageText.length(), 0);
-        builder.setTitle(titleText);
-        builder.setMessage(messageText);
-        builder.setPositiveButton(R.string.simport, (dialog, which) -> checkPermissionAndStartAction(ACTION_IMPORT));
-        builder.setNegativeButton(R.string.cancel, (dialog, which) -> dialog.dismiss());
-        AlertDialog alert = builder.create();
-        alert.show();
-        if (alert.getWindow() != null) {
-            alert.getWindow().setBackgroundDrawableResource(R.color.background_alt);
-            alert.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-            alert.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-        }
-    }
+    // ---------------------------------------------------------------- printers
 
-    private void showExportDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        SpannableString titleText = new SpannableString(getString(R.string.export_database));
-        titleText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.primary_brand)), 0, titleText.length(), 0);
-        SpannableString messageText = new SpannableString(format(getString(R.string.backup_s_database_material_database_s_db), PrinterType.toUpperCase(), PrinterType.toLowerCase()));
-        messageText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.text_main)), 0, messageText.length(), 0);
-        builder.setTitle(titleText);
-        builder.setMessage(messageText);
-        builder.setPositiveButton(R.string.export, (dialog, which) -> checkPermissionAndStartAction(ACTION_EXPORT));
-        builder.setNegativeButton(R.string.cancel, (dialog, which) -> dialog.dismiss());
-        AlertDialog alert = builder.create();
-        alert.show();
-        if (alert.getWindow() != null) {
-            alert.getWindow().setBackgroundDrawableResource(R.color.background_alt);
-            alert.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-            alert.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-        }
-    }
+    void openManage() {
+        printerDialog = new Dialog(context, R.style.Theme_SpoolID);
+        ManageDialogBinding mdl = ManageDialogBinding.inflate(getLayoutInflater());
+        boolean first = printerDb.isEmpty();
+        Ui.fullScreen(printerDialog, mdl.getRoot(), getString(first ? R.string.which_printer : R.string.printers));
+        mdl.txtmsg.setVisibility(first ? View.VISIBLE : View.GONE);
+        mdl.txtmsg.setText(R.string.printers_intro);
 
-    private void checkPermissionsAndCapture() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, PERMISSION_REQUEST_CODE);
-        } else {
-            takePicture();
-        }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == PERMISSION_REQUEST_CODE) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                takePicture();
-            } else {
-                showToast(R.string.camera_permission_is_required_to_take_photos, Toast.LENGTH_SHORT);
-            }
-        }
-    }
-
-    private void takePicture() {
-        if (cameraLauncher != null) {
-            cameraLauncher.launch(null);
-        }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private void setupPhotoPicker(ImageView imageView) {
-        colorDialog.clearImage.setVisibility(View.VISIBLE);
-        imageView.setDrawingCacheEnabled(true);
-        imageView.buildDrawingCache(true);
-        imageView.setOnTouchListener((v, event) -> {
-            if (event.getAction() == MotionEvent.ACTION_DOWN || event.getAction() == MotionEvent.ACTION_MOVE) {
-                Bitmap bitmap = imageView.getDrawingCache();
-                float touchX = event.getX();
-                float touchY = event.getY();
-                if (touchX >= 0 && touchX < bitmap.getWidth() && touchY >= 0 && touchY < bitmap.getHeight()) {
-                    try {
-                        int pixel = bitmap.getPixel((int) touchX, (int) touchY);
-                        int r = Color.red(pixel);
-                        int g = Color.green(pixel);
-                        int b = Color.blue(pixel);
-                        colorDialog.colorDisplay.setBackgroundColor(Color.rgb(r, g, b));
-                        colorDialog.txtcolor.setText(format("%06X", (0xFFFFFF & pixel)));
-                        setSlidersFromColor(colorDialog, Color.argb(255, Color.red(pixel), Color.green(pixel), Color.blue(pixel)));
-                    } catch (Exception ignored) {
-                    }
-                }
-            }
-            return true;
-        });
-    }
-
-    void loadTagMemory() {
-        try {
-            tagDialog = new Dialog(context, R.style.Theme_SpoolID);
-            tagDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            tagDialog.setCanceledOnTouchOutside(false);
-            tagDialog.setTitle(R.string.tag_memory);
-            TagDialogBinding tdl = TagDialogBinding.inflate(getLayoutInflater());
-            View rv = tdl.getRoot();
-            tagDialog.setContentView(rv);
-            tdl.btncls.setOnClickListener(v -> tagDialog.dismiss());
-            tdl.btnread.setOnClickListener(v -> readTagMemory(tdl));
-            tagView = tdl.recyclerView;
-            LinearLayoutManager layoutManager = new LinearLayoutManager(context);
-            layoutManager.setOrientation(LinearLayoutManager.VERTICAL);
-            layoutManager.scrollToPosition(0);
-            tagView.setLayoutManager(layoutManager);
-            tagItems = new tagItem[0];
-            tagAdapter = new tagAdapter(context, tagItems);
-            tagView.setAdapter(tagAdapter);
-            tagDialog.show();
-            if (currentTag != null) {
-                readTagMemory(tdl);
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
-    void readTagMemory(TagDialogBinding tdl) {
-        if (currentTag == null) {
-            showToast(getString(R.string.no_tag_found), Toast.LENGTH_SHORT);
-            return;
-        }
-        executorService.execute(() -> {
-            try (MifareClassic mfc = MifareClassic.get(currentTag)) {
-                try {
-                    mfc.connect();
-                    int sectorCount = mfc.getSectorCount();
-                    int currentBlock = 0;
-                    mainHandler.post(() -> tdl.lbldesc.setText(getTypeName(mfc.getType())));
-                    tagItems = new tagItem[sectorCount * 16];
-                    boolean auth;
-                    for (int s = 0; s < sectorCount; s++) {
-                        if (s == 1) {
-                            byte[] key = MifareClassic.KEY_DEFAULT;
-                            if (encrypted) {
-                                key = encKey;
-                            }
-                            auth = mfc.authenticateSectorWithKeyA(1, key);
-                        } else {
-                            auth = mfc.authenticateSectorWithKeyA(s, MifareClassic.KEY_DEFAULT);
-                        }
-                        if (auth) {
-                            int firstBlock = mfc.sectorToBlock(s);
-                            int blockCount = mfc.getBlockCountInSector(s);
-                            for (int b = 0; b < blockCount; b++) {
-                                currentBlock = firstBlock + b;
-                                byte[] data = mfc.readBlock(currentBlock);
-                                String hexString = bytesToHex(data);
-                                String definition = getMifareBlockDefinition(s, b, blockCount);
-                                tagItems[currentBlock] = new tagItem();
-                                tagItems[currentBlock].tKey = format(Locale.getDefault(), "Block %d | %s", currentBlock, definition);
-                                tagItems[currentBlock].tValue = hexString;
-                                if (currentBlock == 0) {
-                                    tagItems[currentBlock].tImage = AppCompatResources.getDrawable(context, R.drawable.locked);
-                                } else if (definition.contains("USER DATA")) {
-                                    tagItems[currentBlock].tImage = AppCompatResources.getDrawable(context, R.drawable.writable);
-                                } else {
-                                    tagItems[currentBlock].tImage = AppCompatResources.getDrawable(context, R.drawable.internal);
-                                }
-                            }
-                        } else {
-                            tagItems[currentBlock + 1] = new tagItem();
-                            tagItems[currentBlock + 1].tKey = "FAILED AUTHENTICATION";
-                            tagItems[currentBlock + 1].tValue = "Key Required";
-                            tagItems[currentBlock + 1].tImage = AppCompatResources.getDrawable(context, R.drawable.failed);
-                        }
-                    }
-                    tagItem[] filledItems = new tagItem[currentBlock + 1];
-                    System.arraycopy(tagItems, 0, filledItems, 0, currentBlock + 1);
-                    mainHandler.post(() -> {
-                        tagAdapter = new tagAdapter(context, filledItems);
-                        tagAdapter.setHasStableIds(true);
-                        tagView.setAdapter(tagAdapter);
+        List<String> names = new ArrayList<>(printerDb);
+        String[] adding = {null};
+        LineAdapter<String>[] adapter = new LineAdapter[1];
+        adapter[0] = new LineAdapter<>((line, name) -> {
+            boolean added = printerDb.contains(name);
+            line.title.setText(name);
+            line.action.setVisibility(View.VISIBLE);
+            line.action.setText(name.equals(adding[0]) ? R.string.adding : added ? R.string.remove : R.string.add);
+            line.action.setTextColor(ContextCompat.getColor(context, added || adding[0] != null ? R.color.m3_on_surface_variant : R.color.m3_on_surface));
+            line.getRoot().setOnClickListener(v -> {
+                if (adding[0] != null) return;
+                if (added) {
+                    Ui.confirm(context, getString(R.string.remove_printer, name), getString(R.string.remove_printer_msg), R.string.remove, () -> {
+                        removePrinter(name);
+                        adapter[0].show(names);
                     });
-                } catch (Exception ignored) {
-                    showToast(getString(R.string.error_reading_tag), Toast.LENGTH_SHORT);
-                } finally {
-                    try {
-                        if (mfc.isConnected()) mfc.close();
-                    } catch (Exception ignored) {
-                    }
+                    return;
                 }
-            } catch (Exception ignored) {
-                showToast(getString(R.string.no_tag_found), Toast.LENGTH_SHORT);
-            }
+                adding[0] = name;
+                adapter[0].show(names);
+                addPrinter(name, () -> printerDialog.dismiss(), () -> {
+                    adding[0] = null;
+                    adapter[0].show(names);
+                    mdl.txtmsg.setVisibility(View.VISIBLE);
+                    mdl.txtmsg.setText(R.string.unable_to_download_printer_data);
+                });
+            });
         });
-    }
+        mdl.list.setLayoutManager(new LinearLayoutManager(context));
+        mdl.list.setAdapter(adapter[0]);
+        adapter[0].show(names);
 
-    private void showToast(final Object content, final int duration) {
-        mainHandler.post(() -> {
-            try {
-                if (currentToast != null) currentToast.cancel();
-                if (content instanceof Integer) {
-                    currentToast = Toast.makeText(context, (Integer) content, duration);
-                } else if (content instanceof String) {
-                    currentToast = Toast.makeText(context, (String) content, duration);
-                } else {
-                    currentToast = Toast.makeText(context, String.valueOf(content), duration);
-                }
-                currentToast.show();
-            } catch (Exception ignored) {
-            }
-        });
-    }
-
-    void openManage(boolean isEmpty) {
-        try {
-            printerDialog = new Dialog(context, R.style.Theme_SpoolID);
-            printerDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            printerDialog.setCanceledOnTouchOutside(false);
-            printerDialog.setTitle(R.string.update);
-            ManageDialogBinding mdl = ManageDialogBinding.inflate(getLayoutInflater());
-            View rv = mdl.getRoot();
-            printerDialog.setContentView(rv);
-            PrinterManager manager = new PrinterManager(context);
-            List<String> items = manager.getList();
-
-            if (isEmpty) {
-                mdl.txtmsg.setTextColor(Color.RED);
-                mdl.txtmsg.setText(R.string.add_a_printer_to_get_started);
-            }
-
+        Runnable load = () -> {
+            mdl.loading.setVisibility(View.VISIBLE);
+            mdl.retry.setVisibility(View.GONE);
             executorService.execute(() -> {
-                try {
-                    String searchNozzle = "0.4";
-                    JSONArray matches = findPrinters(context, printerTypes, searchNozzle);
-                    mainHandler.post(() -> {
-                        try {
-                            if (matches.length() > 0) {
-                                List<PrinterOption> options = new ArrayList<>();
-                                for (int i = 0; i < matches.length(); i++) {
-                                    JSONObject printer = matches.getJSONObject(i);
-                                    String label = printer.getString("name");
-                                    if (label.equalsIgnoreCase("creality hi") && printerDb.contains("HI")) {
-                                        printer.put("name", "HI");
-                                        options.add(new PrinterOption("HI", printer));
-                                    } else {
-                                        options.add(new PrinterOption(label, printer));
-                                    }
-                                }
-                                Collections.sort(options, (o1, o2) -> o1.displayName.trim().compareToIgnoreCase(o2.displayName.trim()));
-                                manageAdapter = new spinnerAdapter(context, options, printerDb);
-                                mdl.type.setAdapter(manageAdapter);
-                                mdl.type.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                                    @Override
-                                    public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                                        PrinterOption selected = (PrinterOption) parent.getItemAtPosition(position);
-                                        try {
-                                            String thumbnail = selected.data.getString("thumbnail");
-                                            if (items.contains(selected.data.getString("name"))) {
-                                                mdl.btnrem.setVisibility(View.VISIBLE);
-                                                mdl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.primary_error));
-                                                mdl.txtmsg.setText(R.string.this_printer_is_already_added);
-                                            } else {
-                                                mdl.txtmsg.setTextColor(ContextCompat.getColor(context, R.color.text_main));
-                                                mdl.btnrem.setVisibility(View.INVISIBLE);
-                                                if (!isEmpty) {
-                                                    mdl.txtmsg.setText("");
-                                                }
-                                            }
-                                            loadImage(thumbnail, mdl.imgprinter);
-                                        } catch (Exception ignored) {
-                                        }
-                                    }
-
-                                    @Override
-                                    public void onNothingSelected(AdapterView<?> parent) {
-                                    }
-                                });
-                            }
-                        } catch (Exception ignored) {
-                        }
-                    });
-                } catch (Exception ignored) {
+                JSONArray matches = findPrinters(context, printerTypes, "0.4");
+                TreeSet<String> found = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+                for (int i = 0; i < matches.length(); i++) {
+                    String name = matches.optJSONObject(i).optString("name");
+                    // Older versions of the app stored this printer under a shorter name.
+                    found.add(name.equalsIgnoreCase("creality hi") && printerDb.contains("HI") ? "HI" : name);
                 }
-            });
-
-            mdl.btncls.setOnClickListener(v -> printerDialog.dismiss());
-
-            mdl.btnrem.setOnClickListener(v -> {
-                AlertDialog.Builder builder = new AlertDialog.Builder(context);
-                SpannableString titleText = new SpannableString(getString(R.string.remove_printer));
-                titleText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.primary_brand)), 0, titleText.length(), 0);
-                SpannableString messageText = new SpannableString(format(getString(R.string.do_you_want_to_remove_s), PrinterType.toUpperCase()));
-                messageText.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.text_main)), 0, messageText.length(), 0);
-                builder.setTitle(titleText);
-                builder.setMessage(messageText);
-                builder.setPositiveButton(R.string.remove, (dialog, which) -> {
-                    int pos = mdl.type.getSelectedItemPosition();
-                    if (pos != -1) {
-                        String printerName = mdl.type.getItemAtPosition(pos).toString();
-                        manager.removeItem(printerName);
-                        items.remove(printerName);
-                        mdl.btnrem.setVisibility(View.INVISIBLE);
-                        mdl.txtmsg.setText("");
-                        printerDb.remove(printerName);
-                        String dbName = "material_database_" + printerName.toLowerCase();
-                        filamentDB.getInstance(context, dbName).close();
-                        deleteDatabase(dbName);
-                        main.brand.setText("", false);
-                        main.material.setText("", false);
-                        main.brand.setAdapter(null);
-                        main.material.setAdapter(null);
-                        padapter.clear();
-                        padapter.addAll(printerDb);
-                        manageAdapter.notifyDataSetChanged();
-                        showToast(getString(R.string.removed) + printerName, Toast.LENGTH_SHORT);
+                mainHandler.post(() -> {
+                    mdl.loading.setVisibility(View.GONE);
+                    if (found.isEmpty()) {
+                        mdl.txtmsg.setVisibility(View.VISIBLE);
+                        mdl.txtmsg.setText(R.string.no_printer_list);
+                        mdl.retry.setVisibility(View.VISIBLE);
+                        return;
                     }
-                });
-                builder.setNegativeButton(R.string.cancel, (dialog, which) -> dialog.dismiss());
-                AlertDialog alert = builder.create();
-                alert.show();
-                if (alert.getWindow() != null) {
-                    alert.getWindow().setBackgroundDrawableResource(R.color.background_alt);
-                    alert.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-                    alert.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ContextCompat.getColor(context, R.color.primary_brand));
-                }
-            });
-
-            mdl.btnadd.setOnClickListener(v -> {
-                mdl.btnadd.setEnabled(false);
-                int selPos = mdl.type.getSelectedItemPosition();
-                PrinterOption selected = (PrinterOption) mdl.type.getItemAtPosition(selPos);
-                executorService.execute(() -> {
-                    try {
-                        String printerName = selected.data.getString("name");
-                        showToast(String.format(Locale.getDefault(), getString(R.string.adding_s), printerName), Toast.LENGTH_SHORT);
-                        if (items.contains(printerName)) {
-                            showToast(getString(R.string.printer_already_exists), Toast.LENGTH_SHORT);
-                            mainHandler.post(() -> mdl.btnadd.setEnabled(true));
-                            return;
-                        }
-                        String json = getJsonDB(context, printerName, "0.4");
-                        if (json != null && json.contains("\"kvParam\"")) {
-                            JSONObject materials = new JSONObject(json);
-                            JSONObject result = new JSONObject(materials.getString("result"));
-                            long newVer = result.getLong("version");
-                            filamentDB tdb = filamentDB.getInstance(context, printerName.toLowerCase());
-                            populateDatabase(context, tdb.matDB(), json, printerName.toLowerCase());
-                            SaveSetting(context, "version_" + printerName.toLowerCase(), newVer);
-                            manager.addItem(printerName);
-                            if (tdb.isOpen()) {
-                                tdb.close();
-                            }
-                            printerDb.add(printerName);
-                            PrinterType = printerName.toLowerCase();
-                            SelectedPrinter = printerName;
-                            SaveSetting(context, "printer", PrinterType);
-                            mainHandler.postDelayed(() -> {
-                                padapter = new ArrayAdapter<>(context, R.layout.dropdown_item, new ArrayList<>(printerDb));
-                                main.type.setAdapter(padapter);
-                                main.type.setOnItemClickListener((ap, av, apos, aid) -> {
-                                    SaveSetting(context, "printer", Objects.requireNonNull(padapter.getItem(apos)).toLowerCase());
-                                    SelectedPrinter = Objects.requireNonNull(padapter.getItem(apos));
-                                    PrinterType = SelectedPrinter.toLowerCase();
-                                    setMatDb(PrinterType);
-                                });
-                                showToast(printerName + getString(R.string.added), Toast.LENGTH_SHORT);
-                                printerDialog.dismiss();
-                            }, 100);
-                        } else {
-                            showToast(getString(R.string.unable_to_download_printer_data), Toast.LENGTH_SHORT);
-                            mainHandler.post(() -> mdl.btnadd.setEnabled(true));
-                        }
-                    } catch (Exception ignored) {
-                        mainHandler.post(() -> {
-                            printerDialog.dismiss();
-                            showToast(getString(R.string.error_adding_printer), Toast.LENGTH_SHORT);
-                        });
-                    }
+                    found.removeAll(names);
+                    names.addAll(found);
+                    adapter[0].show(names);
                 });
             });
-            printerDialog.setOnDismissListener(d -> mainHandler.postDelayed(() -> {
-                if (PrinterType != null && !PrinterType.isEmpty()) {
-                    main.type.setText(SelectedPrinter, false);
-                    setMatDb(PrinterType);
+        };
+        mdl.retry.setOnClickListener(v -> load.run());
+        load.run();
+        printerDialog.show();
+    }
+
+    private void addPrinter(String name, Runnable onDone, Runnable onFail) {
+        String type = name.toLowerCase();
+        executorService.execute(() -> {
+            boolean ok = false;
+            try {
+                String json = getJsonDB(context, name, "0.4");
+                if (json != null && json.contains("\"kvParam\"")) {
+                    filamentDB list = filamentDB.open(context, type);
+                    populateDatabase(context, list.matDB(), json, type);
+                    list.close();
+                    new PrinterManager(context).addItem(name);
+                    ok = true;
                 }
-            }, 200));
-            printerDialog.show();
-        } catch (Exception ignored) {
+            } catch (Exception e) {
+                Log.e(TAG, "Error adding printer", e);
+            }
+            boolean added = ok;
+            mainHandler.post(() -> {
+                if (!added) {
+                    onFail.run();
+                    return;
+                }
+                printerDb.add(name);
+                selectPrinter(name);
+                onDone.run();
+            });
+        });
+    }
+
+    private void removePrinter(String name) {
+        new PrinterManager(context).removeItem(name);
+        printerDb.remove(name);
+        if (name.equals(SelectedPrinter)) {
+            filamentDB.closeInstance();
+            SelectedPrinter = MaterialID = MaterialName = MaterialVendor = null;
+            PrinterType = "";
+            SaveSetting(context, "printer", "");
         }
+        deleteDatabase("material_database_" + name.toLowerCase());
+        if (SelectedPrinter == null && !printerDb.isEmpty()) selectPrinter(printerDb.get(0));
+        else showSelection();
+        showToast(getString(R.string.removed_one, name), Toast.LENGTH_SHORT);
+    }
+
+    // ---------------------------------------------------------------- Spoolman
+
+    void writeRfidTagIdToSpoolman(String tagUid, int writeIndex) {
+        String spoolIdRaw = GetSetting(context, "sm_spool_id", "").trim();
+        if (spoolIdRaw.isEmpty()) return;
+        int spoolId;
+        try { spoolId = Integer.parseInt(spoolIdRaw); } catch (Exception e) { return; }
+        if (spoolId <= 0) return;
+        String smHost = GetSetting(context, "smhost", "");
+        if (smHost.isEmpty()) return;
+        int smPort = GetSetting(context, "smport", 7912);
+        String fieldKey = writeIndex == 1 ? "rfid_tag_id_1" : "rfid_tag_id_2";
+        String cleanUid = tagUid.toUpperCase().replace(" ", "");
+        executorService.execute(() -> {
+            try {
+                String baseUrl = "http://" + smHost + ":" + smPort + "/api/v1";
+                JSONObject extra = new JSONObject();
+                extra.put(fieldKey, JSONObject.quote(cleanUid));
+                JSONObject patch = new JSONObject();
+                patch.put("extra", extra);
+                performSmRequest(context, baseUrl + "/spool/" + spoolId, "PATCH", patch.toString());
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    String GetSpoolmanSerialNum() {
+        String idRaw = GetSetting(context, "sm_spool_id", "");
+        if (idRaw == null) return null;
+        String trimmed = idRaw.trim();
+        if (trimmed.isEmpty()) return null;
+        try {
+            int id = Integer.parseInt(trimmed);
+            if (id <= 0 || id > 999999) return null;
+            return String.format(Locale.US, "%06d", id);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    void openSpoolPicker() {
+        spoolPickerDialog = new Dialog(context, R.style.Theme_SpoolID);
+        SpoolPickerDialogBinding pkl = SpoolPickerDialogBinding.inflate(getLayoutInflater());
+        Ui.fullScreen(spoolPickerDialog, pkl.getRoot(), getString(R.string.spool_in_spoolman));
+        spoolPickerDialog.show();
+
+        pkl.btnCreate.setOnClickListener(v -> openSpoolAdd());
+        pkl.pbLoading.setVisibility(View.VISIBLE);
+        pkl.rvSpools.setVisibility(View.GONE);
+        pkl.txtError.setVisibility(View.GONE);
+
+        executorService.execute(() -> {
+            String smHost = GetSetting(context, "smhost", "");
+            int smPort = GetSetting(context, "smport", 7912);
+            if (smHost.isEmpty()) {
+                mainHandler.post(() -> {
+                    pkl.pbLoading.setVisibility(View.GONE);
+                    pkl.txtError.setText(R.string.spoolman_host_is_not_set);
+                    pkl.txtError.setVisibility(View.VISIBLE);
+                });
+                return;
+            }
+
+            String url = "http://" + smHost + ":" + smPort + "/api/v1/spool?allow_archived=false";
+            List<SpoolItem> items = new ArrayList<>();
+            String errorMsg = null;
+
+            try {
+                String result = performSmRequest(context, url, "GET", null);
+                if (result == null) {
+                    errorMsg = getString(R.string.failed_to_load_spools);
+                } else {
+                    JSONArray arr = new JSONArray(result);
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject obj = arr.getJSONObject(i);
+                        SpoolItem spool = new SpoolItem();
+                        spool.id = obj.getInt("id");
+                        spool.remainingWeight = obj.optDouble("remaining_weight", 0);
+
+                        JSONObject filament = obj.optJSONObject("filament");
+                        if (filament != null) {
+                            String fname = filament.optString("name", "");
+                            spool.colorHex = filament.optString("color_hex", null);
+                            if (spool.colorHex != null && spool.colorHex.isEmpty()) spool.colorHex = null;
+
+                            JSONObject vendor = filament.optJSONObject("vendor");
+                            String vname = vendor != null ? vendor.optString("name", "") : "";
+                            spool.filamentName = (!vname.isEmpty() && !fname.isEmpty())
+                                ? vname + " · " + fname
+                                : (!fname.isEmpty() ? fname : (!vname.isEmpty() ? vname : "Spool #" + spool.id));
+                        } else {
+                            spool.filamentName = "Spool #" + spool.id;
+                        }
+                        items.add(spool);
+                    }
+                }
+            } catch (Exception e) {
+                errorMsg = getString(R.string.failed_to_load_spools);
+            }
+
+            String finalError = errorMsg;
+            List<SpoolItem> finalItems = items;
+            mainHandler.post(() -> {
+                pkl.pbLoading.setVisibility(View.GONE);
+                if (finalError != null) {
+                    pkl.txtError.setText(finalError);
+                    pkl.txtError.setVisibility(View.VISIBLE);
+                } else if (finalItems.isEmpty()) {
+                    pkl.txtError.setText(R.string.no_spools_found);
+                    pkl.txtError.setVisibility(View.VISIBLE);
+                } else {
+                    LineAdapter<SpoolItem> adapter = new LineAdapter<>((line, spool) -> {
+                        line.dot.setVisibility(View.VISIBLE);
+                        line.dot.setBackground(Ui.swatch(context, Ui.parseColor(spool.colorHex, Color.LTGRAY), 14));
+                        line.title.setText(spool.filamentName);
+                        line.sub.setText(spool.remainingWeight > 0
+                                ? getString(R.string.grams_left, format(Locale.getDefault(), "%.0f", spool.remainingWeight), spool.id)
+                                : getString(R.string.weight_unknown, spool.id));
+                        line.getRoot().setOnClickListener(v -> {
+                            SaveSetting(context, "sm_spool_id", String.valueOf(spool.id));
+                            spoolPickerDialog.dismiss();
+                            startWriting(getString(R.string.sm_number, spool.id));
+                        });
+                    });
+                    adapter.show(finalItems);
+                    pkl.rvSpools.setLayoutManager(new LinearLayoutManager(context));
+                    pkl.rvSpools.setAdapter(adapter);
+                    pkl.rvSpools.setVisibility(View.VISIBLE);
+
+                    pkl.etSearch.addTextChangedListener(new TextWatcher() {
+                        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                        @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                            String query = s.toString().trim().toLowerCase();
+                            List<SpoolItem> found = new ArrayList<>();
+                            for (SpoolItem spool : finalItems) {
+                                if (spool.filamentName.toLowerCase().contains(query) || String.valueOf(spool.id).equals(query)) found.add(spool);
+                            }
+                            adapter.show(found);
+                        }
+                        @Override public void afterTextChanged(Editable s) {}
+                    });
+                }
+            });
+        });
+
     }
 
     void openSpoolAdd() {
@@ -2512,16 +2200,9 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         }
         if (MaterialWeight == null) MaterialWeight = Utils.materialWeights[0];
         spoolDialog = new Dialog(context, R.style.Theme_SpoolID);
-        spoolDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        spoolDialog.setCanceledOnTouchOutside(false);
-        spoolDialog.setTitle(R.string.add_spool_to_spoolman);
         SpoolDialogBinding sdl = SpoolDialogBinding.inflate(getLayoutInflater());
         View rv = sdl.getRoot();
-        spoolDialog.setContentView(rv);
-        sdl.btncls.setOnClickListener(v -> {
-            hideKeyboard(v);
-            spoolDialog.dismiss();
-        });
+        Ui.fullScreen(spoolDialog, rv, getString(R.string.new_spool_row));
 
         sdl.containerVendor.setVisibility(View.VISIBLE);
         sdl.containerFilament.setVisibility(View.GONE);
@@ -2604,13 +2285,11 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         }
 
         sdl.vName.setText(MaterialVendor);
-        sdl.fMaterial.setText(MaterialName);
         sdl.sRemainingWeight.setText(String.format(Locale.getDefault(), "%d", Utils.GetMaterialIntWeight(MaterialWeight)));
         sdl.sInitialWeight.setText(String.format(Locale.getDefault(), "%d", Utils.GetMaterialIntWeight(MaterialWeight)));
         sdl.fColorHex.setText(MaterialColor);
         sdl.fExternalId.setText(MaterialID);
-        String nearestColor = matcher.findNearestColor(MaterialColor);
-        final String colorName = (nearestColor == null || nearestColor.isEmpty()) ? MaterialColor : nearestColor;
+        String colorName = Ui.colorName(Color.parseColor("#" + MaterialColor));
         sdl.fName.setText(String.format("%s (%s)", MaterialName, colorName));
         String[] directions = new String[] {"coaxial", "longitudinal"};
         ArrayAdapter<String> adapter = new ArrayAdapter<>(context, android.R.layout.simple_dropdown_item_1line, directions);
@@ -2728,9 +2407,10 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                                         tagWriteCount = 0;
                                         final int finalSpoolId = spoolId;
                                         mainHandler.post(() -> {
+                                            if (spoolPickerDialog != null) spoolPickerDialog.dismiss();
                                             spoolCreated[0] = true;
                                             spoolDialog.dismiss();
-                                            showWriteTagSheet(finalSpoolId);
+                                            startWriting(getString(R.string.sm_number, finalSpoolId));
                                         });
                                     }
                                 } catch (Exception ignored) {
@@ -2755,306 +2435,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         spoolDialog.show();
     }
 
-    private String spoolLabel(SpoolItem s) {
-        String label = "#" + s.id;
-        if (s.filamentName != null && !s.filamentName.isEmpty()) label += " · " + s.filamentName;
-        return label;
-    }
-
-    void loadSpoolsIntoSpinner() {
-        executorService.execute(() -> {
-            String smHost = GetSetting(context, "smhost", "");
-            int smPort = GetSetting(context, "smport", 7912);
-            if (smHost.isEmpty()) return;
-
-            String url = "http://" + smHost + ":" + smPort + "/api/v1/spool?allow_archived=false";
-            List<SpoolItem> items = new ArrayList<>();
-            try {
-                String result = performSmRequest(context, url, "GET", null);
-                if (result != null) {
-                    JSONArray arr = new JSONArray(result);
-                    for (int i = 0; i < arr.length(); i++) {
-                        JSONObject obj = arr.getJSONObject(i);
-                        SpoolItem spool = new SpoolItem();
-                        spool.id = obj.getInt("id");
-                        spool.remainingWeight = obj.optDouble("remaining_weight", 0);
-                        JSONObject filament = obj.optJSONObject("filament");
-                        if (filament != null) {
-                            String fname = filament.optString("name", "");
-                            spool.colorHex = filament.optString("color_hex", null);
-                            if (spool.colorHex != null && spool.colorHex.isEmpty()) spool.colorHex = null;
-                            JSONObject vendor = filament.optJSONObject("vendor");
-                            String vname = vendor != null ? vendor.optString("name", "") : "";
-                            spool.filamentName = (!vname.isEmpty() && !fname.isEmpty())
-                                ? vname + " · " + fname
-                                : (!fname.isEmpty() ? fname : vname);
-                        }
-                        items.add(spool);
-                    }
-                }
-            } catch (Exception ignored) {}
-
-            spoolList = items;
-            mainHandler.post(() -> {
-                SpoolSpinnerAdapter adapter = new SpoolSpinnerAdapter(context, spoolList);
-                main.spoolmanSpinner.setAdapter(adapter);
-            });
-        });
-    }
-
-    void openChooseAction() {
-        Dialog dialog = new Dialog(context, R.style.Theme_SpoolID);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        ChooseActionDialogBinding cdl = ChooseActionDialogBinding.inflate(getLayoutInflater());
-        dialog.setContentView(cdl.getRoot());
-
-        SpoolSpinnerAdapter adapter = new SpoolSpinnerAdapter(context, spoolList);
-        cdl.chooseActionSpinner.setAdapter(adapter);
-
-        if (!spoolList.isEmpty()) {
-            cdl.txtChosenSpool.setText(spoolLabel(spoolList.get(0)));
-            cdl.btnLinkSpool.setText(R.string.write_tag);
-        }
-        cdl.chooseActionSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
-                if (position >= 0 && position < spoolList.size()) {
-                    cdl.txtChosenSpool.setText(spoolLabel(spoolList.get(position)));
-                    cdl.btnLinkSpool.setText(R.string.write_tag);
-                }
-            }
-            @Override
-            public void onNothingSelected(android.widget.AdapterView<?> parent) {}
-        });
-
-        cdl.btnCreateSpool.setOnClickListener(v -> {
-            dialog.dismiss();
-            openSpoolAdd();
-        });
-        cdl.btnLinkSpool.setOnClickListener(v -> {
-            int pos = cdl.chooseActionSpinner.getSelectedItemPosition();
-            if (pos < 0 || pos >= spoolList.size()) {
-                showToast(R.string.no_spools_found, Toast.LENGTH_SHORT);
-                return;
-            }
-            dialog.dismiss();
-            linkExistingSpoolAndWrite(spoolList.get(pos));
-        });
-        cdl.btnCancelChoose.setOnClickListener(v -> dialog.dismiss());
-
-        dialog.show();
-        DisplayMetrics dm = new DisplayMetrics();
-        getWindowManager().getDefaultDisplay().getMetrics(dm);
-        Window w = dialog.getWindow();
-        if (w != null) w.setLayout((int) (dm.widthPixels * 0.92), WindowManager.LayoutParams.WRAP_CONTENT);
-    }
-
-    void showWriteTagSheet(int spoolId) {
-        BottomSheetDialog sheet = new BottomSheetDialog(context);
-        WriteTagDialogBinding wdl = WriteTagDialogBinding.inflate(getLayoutInflater());
-        sheet.setContentView(wdl.getRoot());
-        sheet.getBehavior().setSkipCollapsed(true);
-        sheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
-
-        wdl.txtInstruction.setText(getString(R.string.spool_linked_write_tag_1, spoolId));
-        wdl.btnCancel.setOnClickListener(v -> sheet.dismiss());
-
-        String len = GetMaterialLength(MaterialWeight);
-        wdl.btnWriteTag.setOnClickListener(v -> {
-            wdl.btnWriteTag.setEnabled(false);
-            WriteSpoolData(MaterialID, MaterialColor, len, () -> {
-                advanceWriteStepper(wdl);
-                wdl.txtInstruction.setText(getString(R.string.tag_1_written_now_tag_2));
-                wdl.btnWriteTag.setText(R.string.write_tag_2);
-                wdl.btnWriteTag.setEnabled(true);
-                wdl.btnWriteTag.setOnClickListener(vv -> {
-                    wdl.btnWriteTag.setEnabled(false);
-                    WriteSpoolData(MaterialID, MaterialColor, len, () -> sheet.dismiss());
-                });
-            });
-        });
-
-        sheet.show();
-    }
-
-    void linkExistingSpoolAndWrite() {
-        if (spoolList.isEmpty()) {
-            showToast(R.string.no_spools_found, Toast.LENGTH_SHORT);
-            return;
-        }
-        int pos = main.spoolmanSpinner.getSelectedItemPosition();
-        if (pos < 0 || pos >= spoolList.size()) {
-            showToast(R.string.no_spools_found, Toast.LENGTH_SHORT);
-            return;
-        }
-        SpoolItem selected = spoolList.get(pos);
-        SaveSetting(context, "sm_spool_id", String.valueOf(selected.id));
-        tagWriteCount = 0;
-
-        Dialog writeDialog = new Dialog(context, R.style.Theme_SpoolID);
-        writeDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        WriteTagDialogBinding wdl = WriteTagDialogBinding.inflate(getLayoutInflater());
-        writeDialog.setContentView(wdl.getRoot());
-
-        wdl.txtInstruction.setText(getString(R.string.spool_linked_write_tag_1, selected.id));
-        wdl.btnCancel.setOnClickListener(v -> writeDialog.dismiss());
-
-        String len = GetMaterialLength(MaterialWeight);
-        wdl.btnWriteTag.setOnClickListener(v -> {
-            wdl.btnWriteTag.setEnabled(false);
-            WriteSpoolData(MaterialID, MaterialColor, len, () -> {
-                advanceWriteStepper(wdl);
-                wdl.txtInstruction.setText(getString(R.string.tag_1_written_now_tag_2));
-                wdl.btnWriteTag.setText(R.string.write_tag_2);
-                wdl.btnWriteTag.setEnabled(true);
-                wdl.btnWriteTag.setOnClickListener(vv -> {
-                    wdl.btnWriteTag.setEnabled(false);
-                    WriteSpoolData(MaterialID, MaterialColor, len, () -> writeDialog.dismiss());
-                });
-            });
-        });
-
-        writeDialog.show();
-        DisplayMetrics dm = new DisplayMetrics();
-        getWindowManager().getDefaultDisplay().getMetrics(dm);
-        Window w = writeDialog.getWindow();
-        if (w != null) w.setLayout((int) (dm.widthPixels * 0.85), WindowManager.LayoutParams.WRAP_CONTENT);
-    }
-
-    void linkExistingSpoolAndWrite(SpoolItem selected) {
-        SaveSetting(context, "sm_spool_id", String.valueOf(selected.id));
-        tagWriteCount = 0;
-        showWriteTagSheet(selected.id);
-    }
-
-    void advanceWriteStepper(WriteTagDialogBinding wdl) {
-        int primary = ContextCompat.getColor(context, R.color.m3_primary);
-        int onPrimary = ContextCompat.getColor(context, R.color.m3_on_primary);
-        ColorStateList primaryList = ColorStateList.valueOf(primary);
-        wdl.stepText1.setText("✓");
-        wdl.stepConnector.setBackgroundTintList(primaryList);
-        wdl.stepDot2.setBackgroundTintList(primaryList);
-        wdl.stepText2.setTextColor(onPrimary);
-        wdl.stepLabel2.setTextColor(ContextCompat.getColor(context, R.color.m3_on_surface));
-    }
-
-    void openSpoolChooser() {
-        new AlertDialog.Builder(context)
-            .setTitle(getString(R.string.link_spoolman_spool))
-            .setItems(new String[]{
-                getString(R.string.create_new_spool),
-                getString(R.string.link_existing_spool)
-            }, (dialog, which) -> {
-                if (which == 0) openSpoolAdd();
-                else openSpoolPicker();
-            })
-            .show();
-    }
-
-    void openSpoolPicker() {
-        spoolPickerDialog = new Dialog(context, R.style.Theme_SpoolID);
-        spoolPickerDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        spoolPickerDialog.setCanceledOnTouchOutside(true);
-        SpoolPickerDialogBinding pkl = SpoolPickerDialogBinding.inflate(getLayoutInflater());
-        spoolPickerDialog.setContentView(pkl.getRoot());
-        spoolPickerDialog.show();
-
-        Window window = spoolPickerDialog.getWindow();
-        if (window != null) {
-            DisplayMetrics dm = new DisplayMetrics();
-            getWindowManager().getDefaultDisplay().getMetrics(dm);
-            window.setLayout((int) (dm.widthPixels * 0.9), (int) (dm.heightPixels * 0.65));
-        }
-
-        pkl.pbLoading.setVisibility(View.VISIBLE);
-        pkl.rvSpools.setVisibility(View.GONE);
-        pkl.txtError.setVisibility(View.GONE);
-
-        executorService.execute(() -> {
-            String smHost = GetSetting(context, "smhost", "");
-            int smPort = GetSetting(context, "smport", 7912);
-            if (smHost.isEmpty()) {
-                mainHandler.post(() -> {
-                    pkl.pbLoading.setVisibility(View.GONE);
-                    pkl.txtError.setText(R.string.spoolman_host_is_not_set);
-                    pkl.txtError.setVisibility(View.VISIBLE);
-                });
-                return;
-            }
-
-            String url = "http://" + smHost + ":" + smPort + "/api/v1/spool?allow_archived=false";
-            List<SpoolItem> items = new ArrayList<>();
-            String errorMsg = null;
-
-            try {
-                String result = performSmRequest(context, url, "GET", null);
-                if (result == null) {
-                    errorMsg = getString(R.string.failed_to_load_spools);
-                } else {
-                    JSONArray arr = new JSONArray(result);
-                    for (int i = 0; i < arr.length(); i++) {
-                        JSONObject obj = arr.getJSONObject(i);
-                        SpoolItem spool = new SpoolItem();
-                        spool.id = obj.getInt("id");
-                        spool.remainingWeight = obj.optDouble("remaining_weight", 0);
-
-                        JSONObject filament = obj.optJSONObject("filament");
-                        if (filament != null) {
-                            String fname = filament.optString("name", "");
-                            spool.colorHex = filament.optString("color_hex", null);
-                            if (spool.colorHex != null && spool.colorHex.isEmpty()) spool.colorHex = null;
-
-                            JSONObject vendor = filament.optJSONObject("vendor");
-                            String vname = vendor != null ? vendor.optString("name", "") : "";
-                            spool.filamentName = (!vname.isEmpty() && !fname.isEmpty())
-                                ? vname + " · " + fname
-                                : (!fname.isEmpty() ? fname : (!vname.isEmpty() ? vname : "Spool #" + spool.id));
-                        } else {
-                            spool.filamentName = "Spool #" + spool.id;
-                        }
-                        items.add(spool);
-                    }
-                }
-            } catch (Exception e) {
-                errorMsg = getString(R.string.failed_to_load_spools);
-            }
-
-            String finalError = errorMsg;
-            List<SpoolItem> finalItems = items;
-            mainHandler.post(() -> {
-                pkl.pbLoading.setVisibility(View.GONE);
-                if (finalError != null) {
-                    pkl.txtError.setText(finalError);
-                    pkl.txtError.setVisibility(View.VISIBLE);
-                } else if (finalItems.isEmpty()) {
-                    pkl.txtError.setText(R.string.no_spools_found);
-                    pkl.txtError.setVisibility(View.VISIBLE);
-                } else {
-                    SpoolPickerAdapter adapter = new SpoolPickerAdapter(context, finalItems, spool -> {
-                        SaveSetting(context, "sm_spool_id", String.valueOf(spool.id));
-                        tagWriteCount = 0;
-                        spoolPickerDialog.dismiss();
-                    });
-                    pkl.rvSpools.setLayoutManager(new LinearLayoutManager(context));
-                    pkl.rvSpools.setAdapter(adapter);
-                    pkl.rvSpools.setVisibility(View.VISIBLE);
-
-                    pkl.etSearch.addTextChangedListener(new TextWatcher() {
-                        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-                        @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                            adapter.filter(s.toString());
-                        }
-                        @Override public void afterTextChanged(Editable s) {}
-                    });
-                }
-            });
-        });
-
-        pkl.btnClose.setOnClickListener(v -> spoolPickerDialog.dismiss());
-        pkl.btnCancel.setOnClickListener(v -> spoolPickerDialog.dismiss());
-    }
-
-    void ensureSpoolmanRfidField(String smHost, int smPort) {
+    private void ensureSpoolmanRfidField(String smHost, int smPort) {
         if (smHost == null || smHost.isEmpty()) return;
         executorService.execute(() -> {
             try {
@@ -3085,83 +2466,116 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         });
     }
 
+    // ---------------------------------------------------------------- settings
+
     public void openSettings() {
         settingsDialog = new Dialog(context, R.style.Theme_SpoolID);
-        settingsDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        settingsDialog.setCanceledOnTouchOutside(false);
-        settingsDialog.setTitle(R.string.settings);
         SettingsDialogBinding sdl = SettingsDialogBinding.inflate(getLayoutInflater());
-        View rv = sdl.getRoot();
-        settingsDialog.setContentView(rv);
-        sdl.readswitch.setChecked(GetSetting(context, "autoread", false));
-        sdl.readswitch.setOnCheckedChangeListener((buttonView, isChecked) -> SaveSetting(context, "autoread", isChecked));
+        Ui.fullScreen(settingsDialog, sdl.getRoot(), getString(R.string.settings));
+
+        sdl.printersValue.setText(printerDb.isEmpty() ? getString(R.string.none_yet) : TextUtils.join(", ", printerDb));
+        sdl.rowPrinters.setOnClickListener(v -> {
+            settingsDialog.dismiss();
+            openManage();
+        });
+        boolean hasPrinter = MaterialID != null;
+        for (View row : new View[]{sdl.rowUpdate, sdl.rowUpload, sdl.rowExport, sdl.rowImport}) {
+            row.setEnabled(hasPrinter);
+            row.setAlpha(hasPrinter ? 1f : 0.4f);
+        }
+        sdl.rowUpdate.setOnClickListener(v -> openUpdate());
+        sdl.rowUpload.setOnClickListener(v -> openUpload());
+        sdl.rowExport.setOnClickListener(v -> Ui.confirm(context, getString(R.string.export_database),
+                getString(R.string.backup_s_database_material_database_s_db, SelectedPrinter, PrinterType),
+                R.string.export, () -> checkPermissionAndStartAction(ACTION_EXPORT)));
+        sdl.rowImport.setOnClickListener(v -> Ui.confirm(context, getString(R.string.import_database),
+                getString(R.string.restore_s_database, SelectedPrinter),
+                R.string.simport, () -> checkPermissionAndStartAction(ACTION_IMPORT)));
+
+        sdl.supportText.setText(nfcAdapter == null ? R.string.nfc_none
+                : GetSetting(context, "mifare_failed", false) ? R.string.nfc_failed
+                : GetSetting(context, "mifare_works", false) ? R.string.nfc_proven
+                : mifareListed() ? R.string.nfc_lists : R.string.nfc_maybe);
+        sdl.readswitch.setChecked(GetSetting(context, "autoread", true));
+        sdl.readswitch.setOnCheckedChangeListener((b, on) -> SaveSetting(context, "autoread", on));
         sdl.launchswitch.setChecked(GetSetting(context, "autoLaunch", true));
-        sdl.launchswitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            setNfcLaunchMode(context, isChecked);
-            SaveSetting(context, "autoLaunch", isChecked);
+        sdl.launchswitch.setOnCheckedChangeListener((b, on) -> {
+            setNfcLaunchMode(context, on);
+            SaveSetting(context, "autoLaunch", on);
         });
-        sdl.themeswitch.setChecked(GetSetting(context, "enabledm", false));
-        sdl.themeswitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            SaveSetting(context, "enabledm", isChecked);
-            setThemeMode(isChecked);
-        });
-        sdl.spoolswitch.setChecked(GetSetting(context, "enablesm", false));
+        sdl.rowErase.setOnClickListener(v -> openTagSheet(TagJob.ERASE));
+        sdl.rowManual.setOnClickListener(v -> openCustom());
+        sdl.rowMemory.setOnClickListener(v -> loadTagMemory());
+
+        boolean spoolman = GetSetting(context, "enablesm", false);
+        sdl.spoolswitch.setChecked(spoolman);
+        sdl.smFields.setVisibility(spoolman ? View.VISIBLE : View.GONE);
         sdl.smhost.setText(GetSetting(context, "smhost", ""));
         sdl.smport.setText(String.valueOf(GetSetting(context, "smport", 7912)));
-        sdl.smhost.setEnabled(sdl.spoolswitch.isChecked());
-        sdl.smport.setEnabled(sdl.spoolswitch.isChecked());
-        sdl.spoolswitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            sdl.smhost.setEnabled(isChecked);
-            sdl.smport.setEnabled(isChecked);
-            if (isChecked) {
-                sdl.smhost.setTextColor(ContextCompat.getColor(context, R.color.text_main));
-                sdl.smport.setTextColor(ContextCompat.getColor(context, R.color.text_main));
-                main.spoolmanSection.setVisibility(View.VISIBLE);
-                main.writebutton.setVisibility(View.GONE);
-                if (matcher == null)
-                {
-                    executorService.execute(() -> matcher = new ColorMatcher(context));
-                }
-                main.btnContinue.setOnClickListener(v -> openChooseAction());
-                loadSpoolsIntoSpinner();
-                String smHostNow = Objects.requireNonNull(sdl.smhost.getText()).toString().trim();
-                int smPortNow;
-                try { smPortNow = Integer.parseInt(Objects.requireNonNull(sdl.smport.getText()).toString().trim()); }
-                catch (Exception e) { smPortNow = 7912; }
-                ensureSpoolmanRfidField(smHostNow, smPortNow);
-            }
-            else {
-                sdl.smhost.setTextColor(Color.GRAY);
-                sdl.smport.setTextColor(Color.GRAY);
-                main.spoolmanSection.setVisibility(View.GONE);
-                main.writebutton.setVisibility(View.VISIBLE);
-            }
-            SaveSetting(context, "enablesm", isChecked);
+        sdl.spoolswitch.setOnCheckedChangeListener((b, on) -> {
+            sdl.smFields.setVisibility(on ? View.VISIBLE : View.GONE);
+            SaveSetting(context, "enablesm", on);
         });
-        if (sdl.spoolswitch.isChecked()) {
-            sdl.smhost.setTextColor(ContextCompat.getColor(context, R.color.text_main));
-            sdl.smport.setTextColor(ContextCompat.getColor(context, R.color.text_main));
-        }
-        else {
-            sdl.smhost.setTextColor(Color.GRAY);
-            sdl.smport.setTextColor(Color.GRAY);
-        }
-        sdl.lnkOriginalApp.setOnClickListener(v ->
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/DnG-Crafts/K2-RFID")))
-        );
-        sdl.btncls.setOnClickListener(v -> settingsDialog.dismiss());
-        settingsDialog.setOnDismissListener(dialogInterface -> {
-            if (isFinishing() || isDestroyed()) return;
-            SaveSetting(context, "smhost", Objects.requireNonNull(sdl.smhost.getText()).toString());
-            int smPort;
-            try { smPort = Integer.parseInt(Objects.requireNonNull(sdl.smport.getText()).toString().trim()); }
-            catch (Exception e) { smPort = 7912; }
-            SaveSetting(context, "smport", smPort);
-            if (GetSetting(context, "enablesm", false)) {
-                loadSpoolsIntoSpinner();
+
+        int[] themes = {R.id.themeSystem, R.id.themeLight, R.id.themeDark};
+        sdl.themes.check(themes[GetSetting(context, "theme", GetSetting(context, "enabledm", false) ? 2 : 0)]);
+        sdl.themes.addOnButtonCheckedListener((group, id, checked) -> {
+            if (!checked) return;
+            int theme = id == R.id.themeDark ? 2 : id == R.id.themeLight ? 1 : 0;
+            SaveSetting(context, "theme", theme);
+            setThemeMode(theme);
+        });
+        sdl.lnkOriginalApp.setOnClickListener(v -> openLink("https://github.com/koen01/cftag"));
+        sdl.lnkK2Rfid.setOnClickListener(v -> openLink("https://github.com/DnG-Crafts/K2-RFID"));
+
+        settingsDialog.setOnDismissListener(d -> {
+            String host = String.valueOf(sdl.smhost.getText()).trim();
+            int port;
+            try {
+                port = Integer.parseInt(String.valueOf(sdl.smport.getText()).trim());
+            } catch (NumberFormatException e) {
+                port = 7912;
             }
+            SaveSetting(context, "smhost", host);
+            SaveSetting(context, "smport", port);
+            if (!isDestroyed() && GetSetting(context, "enablesm", false)) ensureSpoolmanRfidField(host, port);
         });
         settingsDialog.show();
     }
 
+    private void openLink(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (ActivityNotFoundException e) {
+            showToast(url, Toast.LENGTH_LONG);
+        }
+    }
+
+    private void showToast(final Object content, final int duration) {
+        mainHandler.post(() -> {
+            try {
+                if (currentToast != null) currentToast.cancel();
+                if (content instanceof Integer) {
+                    currentToast = Toast.makeText(context, (Integer) content, duration);
+                } else if (content instanceof String) {
+                    currentToast = Toast.makeText(context, (String) content, duration);
+                } else {
+                    currentToast = Toast.makeText(context, String.valueOf(content), duration);
+                }
+                currentToast.show();
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    /** TextWatcher for when only the new text matters. */
+    private static final class AfterText implements TextWatcher {
+        private final Consumer<String> then;
+
+        AfterText(Consumer<String> then) { this.then = then; }
+
+        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+        @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+        @Override public void afterTextChanged(Editable s) { then.accept(s.toString()); }
+    }
 }

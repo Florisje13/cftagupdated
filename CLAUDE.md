@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **CFtag** has two components:
 
-1. **Android app** (Java, package `dngsoftware.spoolid`, applicationId `io.github.koen01.cftag`) for reading and writing Creality K1/K2/Hi/CFS RFID filament spool tags using MIFARE Classic 1K NFC tags. Integrates with [Spoolman](https://github.com/Donkie/Spoolman). Android module is under `app/`; Gradle commands run from the repo root.
+1. **Android app** (Java, package `dngsoftware.spoolid`, applicationId `io.github.florisje13.cftag`) for reading and writing Creality K1/K2/Hi/CFS RFID filament spool tags using MIFARE Classic 1K NFC tags. Integrates with [Spoolman](https://github.com/Donkie/Spoolman). Android module is under `app/`; Gradle commands run from the repo root.
 
 2. **ESP32 firmware** (`Arduino/ESP32/Spool_ID/`) — a drop-in replacement for the [K2-RFID ESP32 hardware](https://github.com/DnG-Crafts/K2-RFID/tree/main/Arduino/ESP32) (RC522 RFID reader). Serves a web interface that mirrors the Android app's functionality, including Spoolman integration. See `Arduino/ESP32/README.md`.
 
@@ -26,7 +26,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ./gradlew clean
 ```
 
-There are no automated tests. Development is done in Android Studio; the app is deployed to a physical Android device with NFC.
+Tests run on the JVM with Robolectric:
+
+```bash
+./gradlew testDebugUnitTest                      # all
+./gradlew testDebugUnitTest --tests '*TagWriting*'
+./gradlew testDebugUnitTest -Pshots=/tmp/shots   # also saves PNGs of every screen
+```
+
+`FakeCard` simulates a MIFARE Classic card with keys, `TagWritingTest` covers the tag flows, `ScreensTest` opens every screen in light, dark and small with large text. They don't replace a real phone, tag and printer. Development is done in Android Studio; the app is deployed to a physical Android device with NFC.
 
 ## Architecture
 
@@ -39,6 +47,8 @@ The core domain is the Creality RFID tag format — a 40-character hex string sp
 | A B1 24 |   0276   |  A2   |   101001   | 0C12E1F |    0165     |  000001   |  000000 |
 ```
 
+After the 40 characters come 8 more zeros, then the printer name in lower case (e.g. `creality hi`), padded with spaces to 96 characters. The zeros fill sector 1, so the printer name starts at sector 2. The original CFtag left those 8 zeros out, which put the first part of the name in sector 1; `TagInfo` reads both.
+
 - **Sector 1** (blocks 4–6, 48 bytes): encrypted with AES using a tag-UID-derived key; stores the first half of tag data
 - **Sector 2** (blocks 8–10, 48 bytes): plain text; stores the second half
 - The sector trailer (block 7) stores the encryption key after first write, changing the tag from "writable" to "encrypted/locked" state
@@ -48,9 +58,8 @@ The core domain is the Creality RFID tag format — a 40-character hex string sp
 The `serialNum` field (6 hex digits, zero-padded decimal) stores the Spoolman `spool.id`. This creates a stable cross-system identifier between the physical tag, the printer's JSON state, and the Spoolman database.
 
 **Flow:**
-1. User fills in filament details → clicks "Add (Spoolman)" → `openSpoolAdd()` creates a spool via REST API → captures `spool.id` → saves to `SharedPreferences` key `sm_spool_id`
-2. User taps NFC tag → `WriteTag()` writes the queued ID into `serialNum` → `writeRfidTagIdToSpoolman()` PATCHes the spool's `extra` field with `rfid_tag_id_1`/`rfid_tag_id_2` (RFID tag UID breadcrumb)
-3. The queued `sm_spool_id` is sticky (survives multiple tag writes for two-tag-per-spool workflow) but cleared on filament/printer-type change
+1. With Spoolman on, "Write tags" first asks for a spool: a new one (`openSpoolAdd()`) or an existing one. Its `spool.id` goes to `SharedPreferences` key `sm_spool_id`
+2. User holds the tag to the phone → `WriteTag()` writes the ID into `serialNum` → `writeRfidTagIdToSpoolman()` PATCHes the spool's `extra` field with `rfid_tag_id_1`/`rfid_tag_id_2` (tag UID)
 
 Spoolman REST calls go through `performSmRequest()` in `MainActivity.java`; settings (`smhost`, `smport`, `enablesm`) are stored in `SharedPreferences`.
 
@@ -58,35 +67,39 @@ Spoolman REST calls go through `performSmRequest()` in `MainActivity.java`; sett
 
 | File | Purpose |
 |------|---------|
-| `MainActivity.java` | Everything: NFC dispatch, UI dialogs, tag read/write, Spoolman REST calls, filament DB download from printer |
+| `MainActivity.java` | NFC dispatch, all screens, tag read/write, Spoolman REST calls, filament DB download from printer |
 | `Utils.java` | Static helpers: AES key derivation (`createKey`), `cipherData`, SSH via JSch (`sendSShCommand`, `getJsonDB`, `setJsonDB`), Spoolman HTTP (`fetchDataFromApi`), material DB helpers |
 | `filamentDB.java` | Room database singleton; one DB per printer type (`material_database_<pType>`) |
 | `MatDB.java` | Room DAO for the `filament_table` |
 | `Filament.java` | Room entity: `filamentID`, `filamentName`, `filamentVendor`, `filamentParam` (full JSON) |
-| `ColorMatcher.java` | Loads `assets/colors.db` (zipped CSV) and finds nearest CSS color name by Euclidean RGB distance |
+| `Ui.java` | Full-screen dialogs, edge-to-edge insets, plain colour names |
+| `SpoolView.java` / `ColorField.java` | The spool drawing and the colour mixing field |
+| `TagInfo.java` | Parses tag data |
+| `TagCheck.java` | Decides whether a tag is of a kind that works |
+| `RecentSpools.java` | The "Written before" list |
+| `LineAdapter.java` | List adapter for all two-line lists |
 | `PrinterManager.java` | Persists the printer list to `SharedPreferences` as a JSON array |
 | `PrinterOption.java` | Model for a printer entry in the printer list |
 | `SpoolItem.java` | Model for a Spoolman spool (id, name, color, remaining weight) |
-| `MaterialItem.java` | Model for a filament/material entry |
-| `SpoolPickerAdapter.java` | RecyclerView adapter for the searchable Spoolman spool picker dialog |
-| `SpoolSpinnerAdapter.java` | Spinner adapter for Spoolman spool selection |
-| `spinnerAdapter.java` / `tagAdapter.java` / `jsonAdapter.java` | Adapters for material spinner, tag list, and JSON viewer |
+| `tagAdapter.java` / `jsonAdapter.java` | Adapters for the tag memory list and the filament editor |
 | `tagItem.java` / `jsonItem.java` | Data models for tag and JSON list items |
 
 ### NFC Flow
 
 - `LaunchActivity` is the NFC intent target (transparent, `singleInstance`) — it forwards to `MainActivity` and finishes
 - `MainActivity` implements `NfcAdapter.ReaderCallback`; `onTagDiscovered()` runs off the main thread
-- `currentTag` holds the last detected tag; `ReadTag()` and `WriteTag()` operate on it synchronously (read) or via `ExecutorService` (write)
+- `job` (`NONE`, `READ`, `WRITE`, `ERASE`) says what to do with the next tag; `handleTag()` acts on it and the tag sheet shows the state
+- `openSector()` reconnects before it tries another key, because a failed key can end the session
+- `WriteTag()` checks that sector 2 opens before it writes, and reads everything back afterwards
 - Encryption state (`encrypted`, `encKey`) is derived from the tag UID via `createKey()`
 
 ### Settings (SharedPreferences keys)
 
-`printer`, `enabledm` (dark mode), `enablesm` (Spoolman), `smhost`, `smport`, `sm_spool_id` (queued spool ID), `autoread`, `autoLaunch`, `newformat`, plus manual-entry field defaults (`mon`, `day`, `yr`, `ven`, `bat`, `mat`, `col`, `len`, `ser`, `res`).
+`printer`, `theme` (follow phone, light, dark; `enabledm` is the old key), `enablesm` (Spoolman), `smhost`, `smport`, `sm_spool_id` (queued spool ID), `autoread`, `autoLaunch`, `newformat`, plus manual-entry field defaults (`mon`, `day`, `yr`, `ven`, `bat`, `mat`, `col`, `len`, `ser`, `res`).
 
 ### Network Security
 
-`res/xml/nsc.xml` configures `android:networkSecurityConfig` — allows cleartext HTTP for local Spoolman and printer targets. Uses plain `HttpURLConnection` for Spoolman REST. `Utils.java` contains JSch SSH helpers (`sendSShCommand`, `getJsonDB`, `setJsonDB`) but these are **dead code** — they are not called from `MainActivity.java`. The printer interaction is HTTP-only (downloading the filament DB as a zip).
+`res/xml/nsc.xml` configures `android:networkSecurityConfig` — allows cleartext HTTP for local Spoolman and printer targets. Uses plain `HttpURLConnection` for Spoolman REST. The filament list comes from Creality over HTTPS, or from the user's own printer over SSH (JSch helpers in `Utils.java`, needs root on the printer).
 
 ## ESP32 Firmware (`Arduino/ESP32/`)
 
@@ -154,7 +167,7 @@ Arduino/ESP32/Spool_ID/
 ## Android Build Notes
 
 - ViewBinding is enabled (`buildFeatures { viewBinding true }`) — use generated binding classes rather than `findViewById`
-- Release builds use ProGuard minification + resource shrinking (`app/proguard-rules.pro`)
+- Release builds are not minified, so what runs is what the tests ran
 - `compileSdk`/`targetSdk` 36, `minSdk` 21, Java 11
 
 ## Dependencies (from `gradle/libs.versions.toml`)

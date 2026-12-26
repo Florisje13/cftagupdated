@@ -22,6 +22,14 @@ public abstract class filamentDB extends RoomDatabase {
         return INSTANCE;
     }
 
+    /** Opens a second list next to the one in use. Close it when done. */
+    public static filamentDB open(Context context, String pType) {
+        return Room.databaseBuilder(context.getApplicationContext(), filamentDB.class, "material_database_" + pType)
+                .fallbackToDestructiveMigration()
+                .allowMainThreadQueries()
+                .build();
+    }
+
     public static File getDatabaseFile(Context context, String pType) {
         return context.getDatabasePath("material_database_" + pType);
     }

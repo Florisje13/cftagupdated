@@ -2,6 +2,8 @@
 
 An Android app for reading and writing Creality RFID filament spool tags. Works alongside [CFsync](https://github.com/koen01/Filament-Management) and [Spoolman](https://github.com/Donkie/Spoolman) to give you a seamless, end-to-end filament tracking workflow.
 
+This is a redesign of [koen01/cftag](https://github.com/koen01/cftag) with a new interface. It installs next to the original app.
+
 > Based on the excellent [K2-RFID](https://github.com/DnG-Crafts/K2-RFID) by DnG-Crafts — big thanks for their hard work and open-source contribution.
 
 ---
@@ -31,32 +33,32 @@ CFtag          ──REST──▶   Spoolman  ◀──sync──  CFsync
 ## Screenshots
 
 <p align="center">
-  <img src="docs/ss_main.png" width="22%" alt="Main screen" />
-  <img src="docs/ss_choose.png" width="22%" alt="Assign to spool" />
-  <img src="docs/ss_write.png" width="22%" alt="Write tag flow" />
-  <img src="docs/ss_settings.png" width="22%" alt="Settings" />
-</p>
-<p align="center">
-  <em>Main screen &nbsp;·&nbsp; Assign to spool &nbsp;·&nbsp; Write tag flow &nbsp;·&nbsp; Settings</em>
+  <img src="docs/main.png" width="22%" alt="Main screen" />
+  <img src="docs/filaments.png" width="22%" alt="Choosing a filament" />
+  <img src="docs/colour.png" width="22%" alt="Choosing a colour" />
+  <img src="docs/write.png" width="22%" alt="Writing the second tag" />
 </p>
 
 ---
 
 ## Key features
 
-### Dual-tag write in one session
-Many spools ship with two RFID tags. CFtag guides you through writing both in a single flow — no need to re-open the app or re-enter filament details. After writing Tag 1 you are prompted to tap Tag 2 and press **Write Tag 2**. Both tags end up with identical data including the linked Spoolman spool ID.
+### Both tags in one go
+Creality's spools carry two tags with the same data. Press **Write tags**, hold the first tag to the phone, then the second. Each tag is read back after writing to check it. If a tag is locked, of the wrong kind, or moved too early, the app says which it is.
+
+### Written before
+The main screen lists the filaments you wrote last. Tap one to use it again.
 
 ### Spoolman integration
-- **Write & Create Spool** — fill in filament details, press the button, and CFtag creates the spool in Spoolman and immediately guides you through writing both tags.
-- **Link to Existing Spool** — pick an existing Spoolman spool from a searchable list (with colour swatch and remaining weight) and write the link onto the tag(s).
+- Create a spool in Spoolman from the filament you chose, then write its tags.
+- Or pick a spool that is already in Spoolman from a searchable list.
 - The Spoolman spool ID is stored in the tag's serial number field, creating a stable cross-system identifier between the physical tag, the printer, and Spoolman.
 
 ### Read existing tags
-Tap **Read** (or enable auto-read in settings) to read any Creality-compatible RFID tag and display its full filament information.
+Press **Read tag**, or just hold a tag to the phone while the app is open.
 
 ### Filament database
-Ships with the Creality filament database. You can download an updated database directly from a connected printer over the local network.
+The app downloads the filament list for your printer from Creality. You can also get it from your own printer over the local network (this needs root access).
 
 ---
 
@@ -70,39 +72,28 @@ Ships with the Creality filament database. You can download an updated database 
 
 ---
 
-## Setup
+## Use
 
-1. Install the APK on your Android device.
-2. Open the app and tap the menu icon → **Settings**.
-3. Enable **Spoolman** and enter your Spoolman host address and port (default `7912`).
-4. Select your **Printer** model and **Brand** from the dropdowns.
-5. You are ready to start tagging spools.
+1. Install the APK and choose your printer. The app downloads the filament list, so you need internet for this step.
+2. Choose the filament, colour and spool size. If your brand isn't listed, use the Generic entry for the same material.
+3. Press **Write tags** and hold the tags to the back of the phone, one after the other.
+4. Stick one tag on each side of the spool.
 
-> **Note:** Some Android devices do not support MIFARE Classic tags at the hardware level. If RFID functions are shown as disabled after enabling NFC, your device is not compatible.
+You can write a tag again when you put other filament on the spool.
+
+For Spoolman, turn on **Use Spoolman** in the settings and fill in the address and port (default `7912`).
+
+> Some phones can't read MIFARE Classic tags. The app tells you when it finds one it can't open.
 
 ---
 
-## Usage
+## Build
 
-### Writing a new spool (with Spoolman)
-
-1. Select **Printer**, **Brand**, **Type**, **Size**, and **Color** from the dropdowns.
-2. Under **SPOOLMAN**, tap **Assign to spool**.
-3. Choose **Create new spool**, fill in the spool details, and tap **Add**.
-4. The spool is created in Spoolman. Tap your first RFID tag to the back of your phone and press **Write Tag 1**.
-5. When prompted, tap your second tag and press **Write Tag 2**.
-6. Done — both tags are written and linked to the Spoolman spool.
-
-### Linking an existing Spoolman spool
-
-1. Select the filament options for this spool.
-2. Under **SPOOLMAN**, tap **Assign to spool** → **Link existing spool**.
-3. Pick the spool from the list (searchable by name or vendor).
-4. Follow the Tag 1 / Tag 2 prompts as above.
-
-### Reading a tag
-
-Tap **Read** with an NFC tag near the back of your phone (or enable auto-read in settings to have it read automatically on tag discovery).
+```bash
+./gradlew assembleDebug
+./gradlew testDebugUnitTest                    # writes and reads simulated tags, opens every screen
+./gradlew testDebugUnitTest -Pshots=/tmp/shots # the same, and saves pictures of the screens
+```
 
 ---
 
@@ -127,4 +118,4 @@ See [`Arduino/ESP32/README.md`](Arduino/ESP32/README.md) for build and setup ins
 
 ## Credits
 
-CFtag is a fork of [K2-RFID](https://github.com/DnG-Crafts/K2-RFID) by DnG-Crafts. The core tag format, encryption, and filament database handling are their work.
+The original [CFtag](https://github.com/koen01/cftag) is by koen01. It is a fork of [K2-RFID](https://github.com/DnG-Crafts/K2-RFID) by DnG-Crafts. The core tag format, encryption, and filament database handling are their work.

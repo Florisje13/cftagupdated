@@ -1,18 +1,12 @@
 package dngsoftware.spoolid;
 
 import static java.lang.String.format;
-import android.Manifest;
 import android.annotation.SuppressLint;
-import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.FeatureInfo;
 import android.content.pm.PackageManager;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.Color;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.net.Uri;
@@ -22,14 +16,8 @@ import android.text.Spanned;
 import android.util.Log;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.ArrayAdapter;
 import android.widget.EditText;
-import android.widget.ImageView;
-import android.widget.Spinner;
-import androidx.annotation.ColorInt;
 import androidx.appcompat.app.AppCompatDelegate;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
 import com.jcraft.jsch.ChannelExec;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.Session;
@@ -51,7 +39,6 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
@@ -299,56 +286,12 @@ public class Utils {
         }
     }
 
-    public static List<MaterialItem> getMaterials(MatDB db, String brandName) {
-        List<Filament> items = db.getFilamentsByVendor(brandName);
-        List<MaterialItem> materialItems = new ArrayList<>();
-        for (int i = 0; i < items.size(); i++) {
-            materialItems.add(new MaterialItem(items.get(i).filamentName, items.get(i).filamentID));
-        }
-        return materialItems;
-    }
-
-    public static int getMaterialPos(ArrayAdapter<MaterialItem> adapter, String materialID) {
-        for (int i = 0; i < adapter.getCount(); i++) {
-            MaterialItem item = adapter.getItem(i);
-            if (item != null && item.getMaterialID().equals(materialID)) {
-                return i;
-            }
-        }
-        return 0;
-    }
-
-    public static String[] getMaterialBrands(MatDB db) {
-        List<Filament> items = db.getAllItems();
-        Set<String> uniqueBrandsSet = new HashSet<>();
-        for (Filament item : items) {
-            uniqueBrandsSet.add(item.filamentVendor);
-        }
-        return uniqueBrandsSet.toArray(new String[0]);
-    }
-
     public static String bytesToHex(byte[] data) {
         StringBuilder sb = new StringBuilder();
         for (byte b : data) {
             sb.append(String.format("%02X ", b));
         }
         return sb.toString();
-    }
-
-    public static void SetPermissions(Context context) {
-        String[] REQUIRED_PERMISSIONS = {Manifest.permission.NFC, Manifest.permission.INTERNET,
-                Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE};
-        Activity activity = (Activity) context;
-        List<String> permissionsToRequest = new ArrayList<>();
-        for (String permission : REQUIRED_PERMISSIONS) {
-            if (ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED) {
-                permissionsToRequest.add(permission);
-            }
-        }
-        if (!permissionsToRequest.isEmpty()) {
-            String[] permsArray = permissionsToRequest.toArray(new String[0]);
-            ActivityCompat.requestPermissions(activity, permsArray, 200);
-        }
     }
 
     public static void playBeep() {
@@ -651,29 +594,6 @@ public class Utils {
         }
     }
 
-    public static int getPositionByValue(Spinner spinner, String value) {
-        ArrayAdapter<?> adapter = (ArrayAdapter<?>) spinner.getAdapter();
-        if (adapter != null) {
-            for (int i = 0; i < adapter.getCount(); i++) {
-                if (Objects.requireNonNull(adapter.getItem(i)).toString().equalsIgnoreCase(value)) {
-                    return i;
-                }
-            }
-        }
-        return 0;
-    }
-
-    public static int getPositionByValue(ArrayAdapter<?> adapter, String value) {
-        if (adapter != null) {
-            for (int i = 0; i < adapter.getCount(); i++) {
-                if (Objects.requireNonNull(adapter.getItem(i)).toString().equalsIgnoreCase(value)) {
-                    return i;
-                }
-            }
-        }
-        return 0;
-    }
-
     public static String fetchDataFromApi(Context context, String apiUrl) throws Exception {
         URL url = new URL(apiUrl);
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
@@ -897,20 +817,6 @@ public class Utils {
         return null;
     }
 
-    public static void loadImage(String urlString, ImageView imageView) {
-        new Thread(() -> {
-            try {
-                URL url = new URL(urlString);
-                HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-                connection.setDoInput(true);
-                connection.connect();
-                InputStream input = connection.getInputStream();
-                Bitmap myBitmap = BitmapFactory.decodeStream(input);
-                imageView.post(() -> imageView.setImageBitmap(myBitmap));
-            } catch (Exception ignored) {}
-        }).start();
-    }
-
     public static String GetSetting(Context context, String sKey, String sDefault) {
         SharedPreferences sharedPref = context.getSharedPreferences("Settings", Context.MODE_PRIVATE);
         return sharedPref.getString(sKey, sDefault);
@@ -959,13 +865,12 @@ public class Utils {
         editor.apply();
     }
 
-    public static void setThemeMode(boolean enabled)
+    /** 0 follows the phone, 1 is light, 2 is dark. */
+    public static void setThemeMode(int theme)
     {
-        if (enabled) {
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
-        }else{
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
-        }
+        AppCompatDelegate.setDefaultNightMode(theme == 1 ? AppCompatDelegate.MODE_NIGHT_NO
+                : theme == 2 ? AppCompatDelegate.MODE_NIGHT_YES
+                : AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
     }
 
 
@@ -1046,21 +951,12 @@ public class Utils {
 
     public static String getMifareBlockDefinition(int sector, int blockInSector, int totalBlocksInSector) {
         if (sector == 0 && blockInSector == 0) {
-            return "MANUFACTURER (UID)";
+            return "tag ID";
         }
         if (blockInSector == totalBlocksInSector - 1) {
-            return "Keys A/B + Access Bits";
+            return "keys";
         }
-        return "USER DATA";
-    }
-
-    public static String getTypeName(int type) {
-        switch (type) {
-            case MifareClassic.TYPE_CLASSIC: return "Mifare Classic";
-            case MifareClassic.TYPE_PLUS: return "Mifare Plus";
-            case MifareClassic.TYPE_PRO: return "Mifare Pro";
-            default: return "Mifare";
-        }
+        return "data";
     }
 
     public static Object getDoubleOrNull(EditText editText) {
@@ -1139,51 +1035,17 @@ public class Utils {
         }
     }
 
-    public static int getContrastColor(@ColorInt int backgroundColor) {
-        int red = Color.red(backgroundColor);
-        int green = Color.green(backgroundColor);
-        int blue = Color.blue(backgroundColor);
-        double luminance = (0.299 * red + 0.587 * green + 0.114 * blue) / 255.0;
-        return (luminance > 0.5) ? Color.BLACK : Color.WHITE;
-    }
-
     public static int[] presetColors() {
+        // Greys first, then around the colour wheel.
         return new int[]{
-                Color.parseColor("#25C4DA"),
-                Color.parseColor("#0099A7"),
-                Color.parseColor("#0B359A"),
-                Color.parseColor("#0A4AB6"),
-                Color.parseColor("#11B6EE"),
-                Color.parseColor("#90C6F5"),
-                Color.parseColor("#FA7C0C"),
-                Color.parseColor("#F7B30F"),
-                Color.parseColor("#E5C20F"),
-                Color.parseColor("#B18F2E"),
-                Color.parseColor("#8D766D"),
-                Color.parseColor("#6C4E43"),
-                Color.parseColor("#E62E2E"),
-                Color.parseColor("#EE2862"),
-                Color.parseColor("#EA2A2B"),
-                Color.parseColor("#E83D89"),
-                Color.parseColor("#AE2E65"),
-                Color.parseColor("#611C8B"),
-                Color.parseColor("#8D60C7"),
-                Color.parseColor("#B287C9"),
-                Color.parseColor("#006764"),
-                Color.parseColor("#018D80"),
-                Color.parseColor("#42B5AE"),
-                Color.parseColor("#1D822D"),
-                Color.parseColor("#54B351"),
-                Color.parseColor("#72E115"),
-                Color.parseColor("#474747"),
-                Color.parseColor("#668798"),
-                Color.parseColor("#B1BEC6"),
-                Color.parseColor("#58636E"),
-                Color.parseColor("#F8E911"),
-                Color.parseColor("#F6D311"),
-                Color.parseColor("#F2EFCE"),
-                Color.parseColor("#FFFFFF"),
-                Color.parseColor("#000000")
+                0xFFFFFFFF, 0xFFB1BEC6, 0xFF668798, 0xFF58636E, 0xFF474747, 0xFF000000,
+                0xFFF2EFCE, 0xFFB18F2E, 0xFF8D766D, 0xFF6C4E43,
+                0xFFF8E911, 0xFFF6D311, 0xFFF7B30F, 0xFFFA7C0C,
+                0xFFE62E2E, 0xFFEE2862, 0xFFE83D89, 0xFFAE2E65,
+                0xFFB287C9, 0xFF8D60C7, 0xFF611C8B,
+                0xFF0B359A, 0xFF0A4AB6, 0xFF11B6EE, 0xFF90C6F5,
+                0xFF25C4DA, 0xFF0099A7, 0xFF42B5AE, 0xFF018D80, 0xFF006764,
+                0xFF1D822D, 0xFF54B351, 0xFF72E115
         };
     }
 

@@ -1,113 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/m3_surface"
     android:orientation="vertical">
 
-    <!-- Color hero banner -->
-    <FrameLayout
+    <include layout="@layout/bar" />
+
+    <TextView
+        android:id="@+id/lbldesc"
         android:layout_width="match_parent"
-        android:layout_height="160dp"
-        android:background="@color/m3_primary_container">
-
-        <!-- Status chip top-right -->
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|end"
-            android:layout_margin="16dp"
-            android:background="@drawable/rounded_card_background"
-            android:backgroundTint="#4D000000"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp">
-
-            <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_marginEnd="6dp"
-                android:importantForAccessibility="no"
-                app:srcCompat="@drawable/twotone_nfc_24"
-                app:tint="#FFFFFF" />
-
-            <TextView
-                android:id="@+id/lbldesc"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textSize="12sp"
-                android:textColor="#FFFFFF"
-                android:fontFamily="sans-serif-medium"
-                tools:text="MIFARE Classic 1K" />
-
-        </LinearLayout>
-
-        <!-- Bottom overlay: color name / hex -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:orientation="vertical"
-            android:padding="20dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textSize="12sp"
-                android:textColor="@color/m3_on_primary_container"
-                android:fontFamily="monospace"
-                android:text="Tag info" />
-
-        </LinearLayout>
-
-    </FrameLayout>
-
-    <!-- Detail list -->
+        android:layout_height="wrap_content"
+        android:text="@string/memory_hint"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="8dp"
+        android:textAppearance="@style/Text.Sub" />
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recycler_view"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
-        android:clipToPadding="false" />
-
-    <!-- Actions -->
+        android:clipToPadding="false"
+        android:paddingBottom="16dp" />
     <LinearLayout
-        android:id="@+id/button_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="16dp"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:gravity="center"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/btncls"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="12dp"
-            android:text="@string/close" />
+        android:baselineAligned="false"
+        android:orientation="horizontal"
+        android:paddingStart="20dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="16dp">
 
         <Button
             android:id="@+id/btnread"
-            style="@style/Widget.Material3.Button"
-            android:layout_width="0dp"
+            style="@style/Btn"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/read"
-            app:icon="@drawable/twotone_nfc_24" />
-
+            android:text="@string/read" />
     </LinearLayout>
-
 </LinearLayout>
